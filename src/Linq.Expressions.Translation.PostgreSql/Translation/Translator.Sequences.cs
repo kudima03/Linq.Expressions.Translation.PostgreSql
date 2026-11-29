@@ -69,8 +69,8 @@ internal sealed partial class Translator
                 $"'{name}' of a group already ordered is not supported; order it once with OrderBy and ThenBy."
             );
         }
-        bool ordinal = IsOrdinal(call);
-        if (call.Arguments.Count > 2 && !ordinal)
+        TextOrder order = Sorted(call);
+        if (call.Arguments.Count > 2 && order == TextOrder.Collated)
         {
             throw Unsupported.Method(call.Method);
         }
@@ -82,11 +82,7 @@ internal sealed partial class Translator
                 .Columns()
                 .Where(column => column.Value is not SqlConstant)
                 .SelectMany(column =>
-                    Keys(
-                        ordinal ? CodeUnits(column.Value) : column.Value,
-                        descending,
-                        descending
-                    )
+                    Keys(Keyed(column.Value, order), descending, descending)
                 ),
         ];
         return new GroupingShape(
@@ -174,18 +170,14 @@ internal sealed partial class Translator
             && last.GetGenericTypeDefinition() == typeof(IComparer<>);
     }
 
-    private static bool IsOrdinalComparer(Expression comparer)
+    // The order of Min(comparer) or Max(comparer) with a comparer that has one.
+    private static TextOrder Extreme(MethodCallExpression call)
     {
-        return comparer is ConstantExpression { Value: object value }
-            && ReferenceEquals(value, StringComparer.Ordinal);
-    }
-
-    // Min(comparer) or Max(comparer) with StringComparer.Ordinal.
-    private static bool IsOrdinallyCompared(MethodCallExpression call)
-    {
-        return call.Method.Name is nameof(Enumerable.Min) or nameof(Enumerable.Max)
+        return
+            call.Method.Name is nameof(Enumerable.Min) or nameof(Enumerable.Max)
             && IsCompared(call)
-            && IsOrdinalComparer(call.Arguments[1]);
+            ? Order(call.Arguments[1])
+            : TextOrder.Collated;
     }
 
     private static SqlExpression Extreme(
@@ -194,29 +186,31 @@ internal sealed partial class Translator
         MethodCallExpression call
     )
     {
-        return IsOrdinallyCompared(call)
-            ? Ordinal(Scalar(element), group.Filter, call)
+        return Extreme(call) != TextOrder.Collated
+            ? Extreme(Scalar(element), group.Filter, call)
             : throw Unsupported.Method(call.Method);
     }
 
-    // Min and Max of strings with StringComparer.Ordinal are MIN and MAX of the keys
-    // of the ordinal order, read back as text in the collation of the database.
-    private static SqlCollation Ordinal(
+    // Min and Max of strings with StringComparer.Ordinal or PostgreSqlCollation.C
+    // are MIN and MAX of the keys of their order, read back as text in the collation
+    // of the database.
+    private static SqlExpression Extreme(
         SqlExpression value,
         SqlExpression? filter,
         MethodCallExpression call
     )
     {
+        TextOrder order = Extreme(call);
         SqlAggregate extreme = new(
             call.Method.Name.ToUpperInvariant(),
-            CodeUnits(value),
+            Keyed(value, order),
             false,
             filter,
             typeof(string)
         );
         return value.Type != typeof(string)
             ? throw Unsupported.Method(call.Method)
-            : Restored(extreme, extreme.Nullable);
+            : Restored(extreme, extreme.Nullable, order);
     }
 
     // Max or Min of an array written in the query: of its elements, or of new T[n],
@@ -264,7 +258,7 @@ internal sealed partial class Translator
         string name = call.Method.Name;
         Type element = ScalarTypes.Underlying(array.Type.GetElementType()!);
         bool compared = call.Arguments.Count == 2 && IsCompared(call);
-        bool ordinal = compared && IsOrdinalComparer(call.Arguments[1]);
+        TextOrder order = compared ? Order(call.Arguments[1]) : TextOrder.Collated;
         if (array.Expressions.Count == 0 || (call.Arguments.Count > 1 && !compared))
         {
             throw Unsupported.Method(call.Method);
@@ -275,19 +269,17 @@ internal sealed partial class Translator
         }
         if (
             compared
-                ? !ordinal || element != typeof(string)
+                ? order == TextOrder.Collated || element != typeof(string)
                 : !GreatestTypes.Contains(element)
         )
         {
             throw new NotSupportedException(
-                $"'{name}' of an array of '{element.Name}' values is not supported: PostgreSQL orders them differently from .NET (strings are compared with StringComparer.Ordinal only, doubles and floats not at all, as NaN orders otherwise)."
+                $"'{name}' of an array of '{element.Name}' values is not supported: PostgreSQL orders them differently from .NET (strings are compared with StringComparer.Ordinal or PostgreSqlCollation.C only, doubles and floats not at all, as NaN orders otherwise)."
             );
         }
         List<SqlExpression> values =
         [
-            .. array
-                .Expressions.Select(Sql)
-                .Select(value => ordinal ? CodeUnits(value) : value),
+            .. array.Expressions.Select(Sql).Select(value => Keyed(value, order)),
         ];
         SqlFunction extreme = new(
             name == nameof(Enumerable.Max) ? "GREATEST" : "LEAST",
@@ -295,7 +287,7 @@ internal sealed partial class Translator
             call.Type,
             values.All(value => value.Nullable)
         );
-        return ordinal ? Restored(extreme, extreme.Nullable) : extreme;
+        return Restored(extreme, extreme.Nullable, order);
     }
 
     // string.Normalize() is in form C.
@@ -416,8 +408,20 @@ internal sealed partial class Translator
         );
     }
 
+    // The order of a comparer the elements of a group are sorted by their value in.
+    private static TextOrder SortedBy(GroupingShape group, SqlExpression value)
+    {
+        HashSet<string> keys =
+        [
+            .. (group.Order ?? []).Select(ordering => SqlWriter.Text(ordering.Key)),
+        ];
+        return new[] { TextOrder.CodeUnits, TextOrder.CodePoints }.FirstOrDefault(order =>
+            keys.Contains(SqlWriter.Text(Keyed(value, order)))
+        );
+    }
+
     // Whether the elements of a group are sorted by their value alone, in the order
-    // of the database or the ordinal one: their distinct values then come in that
+    // of the database or of a comparer: their distinct values then come in that
     // order whichever of equal values came first.
     private static bool IsSortedByItself(GroupingShape group, SqlExpression value)
     {
@@ -426,10 +430,7 @@ internal sealed partial class Translator
             .. (group.Order ?? []).Select(ordering => SqlWriter.Text(ordering.Key)),
         ];
         return keys.Count == 1
-            && (
-                keys.Contains(SqlWriter.Text(value))
-                || keys.Contains(SqlWriter.Text(CodeUnits(value)))
-            );
+            && keys.Contains(SqlWriter.Text(Keyed(value, SortedBy(group, value))));
     }
 
     // The values of a group joined in the order they come in: the keys they are
@@ -451,10 +452,8 @@ internal sealed partial class Translator
             return Aggregated(value, separator, false, group.Sequence, group.Filter);
         }
         IReadOnlyList<Ordering> sorted = group.Order ?? [];
-        bool ordinal = sorted.Any(ordering =>
-            SqlWriter.Text(ordering.Key) == SqlWriter.Text(CodeUnits(value))
-        );
-        SqlExpression argument = ordinal ? CodeUnits(value) : value;
+        TextOrder order = SortedBy(group, value);
+        SqlExpression argument = Keyed(value, order);
         bool byValue =
             sorted.Count == 0 ? group.Source.Count == 0 : IsSortedByItself(group, value);
         if (!byValue || (value.Nullable && sorted.Count > 0))
@@ -492,7 +491,7 @@ internal sealed partial class Translator
             ],
             group.Filter
         );
-        return ordinal ? Restored(joined, false) : joined;
+        return Restored(joined, false, order);
     }
 
     private static SqlFunction Aggregated(

@@ -9,20 +9,14 @@ namespace Linq.Expressions.Translation.PostgreSql.Translation;
 // A quotient is not exact in either: numeric cuts it at a scale of its own, about
 // 16 significant digits or the scale of the operands, where a decimal keeps as many
 // decimal places as its 96 bits hold. A quotient and an average are therefore
-// computed to 30 places and rounded to the places of a decimal.
+// computed to 30 places and rounded to the places of a decimal (SqlFitted).
 internal sealed partial class Translator
 {
     // The places a quotient is computed to, past the 28 of a decimal.
     private const int QuotientScale = 30;
 
-    private const int DecimalScale = 28;
-
-    // A tenth of 7.9228162514264337593543950335, the digits of decimal.MaxValue,
-    // which has a place more than a decimal holds.
-    private static readonly SqlFragment Bound = new(
-        "0.79228162514264337593543950335",
-        typeof(decimal)
-    );
+    // The keys of GROUP BY that are not columns.
+    private readonly HashSet<SqlExpression> _keys = [];
 
     private static bool IsDecimal(Type type)
     {
@@ -31,11 +25,7 @@ internal sealed partial class Translator
 
     // left / right of decimals: the dividend padded to 30 places, which is then the
     // scale of the quotient.
-    private static SqlFunction Quotient(
-        SqlExpression left,
-        SqlExpression right,
-        Type type
-    )
+    private SqlFitted Quotient(SqlExpression left, SqlExpression right, Type type)
     {
         return Fitted(
             new SqlBinary(
@@ -49,6 +39,15 @@ internal sealed partial class Translator
         );
     }
 
+    // A sum, a difference or a product of a decimal that has the places of one has
+    // more places or digits than a decimal holds, which rounds it and which no
+    // client reads: it is fitted as a quotient is. Of other decimals it is exact.
+    private static bool IsInexact(SqlBinary operation)
+    {
+        return operation.Symbol is "+" or "-" or "*"
+            && (operation.Left.IsFitted || operation.Right.IsFitted);
+    }
+
     private static SqlFunction Padded(SqlExpression value)
     {
         return new SqlFunction(
@@ -59,42 +58,17 @@ internal sealed partial class Translator
         );
     }
 
-    // A value rounded to the decimal places of a decimal: 28, less one for every
-    // digit of the value above 7.9228162514264337593543950335, where 29 digits no
-    // longer fit the 96 bits. The whole part of the value over a tenth of that
-    // bound has one digit up to the bound and one more for each power of ten above
-    // it. A decimal keeps no more places than the value needs, and neither does
-    // this; a tie is rounded away from zero, where a decimal rounds it to even.
-    private static SqlFunction Fitted(SqlExpression value)
+    // A value rounded to the places of a decimal, which reads it twice. A value of
+    // the row is named in a subquery and written once, so that a quotient of a
+    // quotient grows by a constant. A subquery cannot name what its SELECT computes
+    // of its rows: an aggregate without a column and a window function written in
+    // it are its own, over its one row, and PostgreSQL finds no key of GROUP BY in
+    // it but a column. Such a value is written twice.
+    private SqlFitted Fitted(SqlExpression value)
     {
-        SqlBinary scaled = new(
-            "/",
-            SqlBinaryKind.Arithmetic,
-            new SqlFunction("ABS", [value], typeof(decimal), value.Nullable),
-            Bound,
-            typeof(decimal),
-            value.Nullable
-        );
-        SqlBinary places = Calculate(
-            "-",
-            Integer(DecimalScale + 1),
-            new SqlFunction(
-                "LENGTH",
-                [
-                    new SqlCast(
-                        new SqlFunction("TRUNC", [scaled], typeof(decimal)),
-                        "text",
-                        typeof(string)
-                    ),
-                ],
-                typeof(int)
-            )
-        );
-        return new SqlFunction(
-            "TRIM_SCALE",
-            [new SqlFunction("ROUND", [value, places], value.Type, value.Nullable)],
-            value.Type,
-            value.Nullable
+        return new SqlFitted(
+            value,
+            !value.Any(part => part.IsAggregate || part.IsWindow || _keys.Contains(part))
         );
     }
 }

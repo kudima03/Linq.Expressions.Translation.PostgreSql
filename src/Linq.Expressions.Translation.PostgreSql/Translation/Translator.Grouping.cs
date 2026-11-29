@@ -14,6 +14,7 @@ internal sealed partial class Translator
             call.Arguments.Count > 2 && ParameterCount(call.Arguments[2]) == 1;
         Shape element = selected ? Bind(Lambda(call, 2), query.Shape) : query.Shape;
         query.GroupBy = Partitioned(key);
+        _keys.UnionWith(query.GroupBy.Where(value => value is not SqlColumn));
         List<Ordering> sequence =
             !query.IsOrdered ? []
             : query.Orderings.Count > 0 ? query.Orderings

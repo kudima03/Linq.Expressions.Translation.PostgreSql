@@ -19,6 +19,10 @@ internal sealed class SqlBinary(
     public override bool Nullable =>
         nullable && (Kind != SqlBinaryKind.Comparison || IsLifted);
 
+    // A remainder has the places of its operands; a sum, a difference and a
+    // product of them are fitted themselves.
+    public override bool IsFitted => Left.IsFitted || Right.IsFitted;
+
     private bool IsLifted => System.Nullable.GetUnderlyingType(Type) is not null;
 
     // A DateTime plus or minus a duration is of its kind.

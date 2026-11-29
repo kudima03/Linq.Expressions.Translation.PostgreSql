@@ -5,12 +5,15 @@ internal sealed class SqlColumn(
     string name,
     Type type,
     bool nullable,
-    SqlKind kind = SqlKind.Unspecified
+    SqlKind kind = SqlKind.Unspecified,
+    bool fitted = false
 ) : SqlExpression(type)
 {
     public override bool Nullable => nullable;
 
     public override SqlKind TimeKind => kind;
+
+    public override bool IsFitted => fitted;
 
     public string Alias { get; } = alias;
 
@@ -18,7 +21,7 @@ internal sealed class SqlColumn(
 
     public SqlColumn AsNullable()
     {
-        return new SqlColumn(Alias, Name, Type, true, kind);
+        return new SqlColumn(Alias, Name, Type, true, kind, fitted);
     }
 
     public override void Render(SqlWriter writer, SqlMode mode)

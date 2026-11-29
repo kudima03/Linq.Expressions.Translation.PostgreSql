@@ -38,6 +38,12 @@ internal sealed class SetOperationQuery(
         ];
     }
 
+    // A column is fitted when it is on either side.
+    public override IReadOnlyList<bool> Fitted()
+    {
+        return [.. Left.Fitted().Zip(Right.Fitted(), (first, second) => first || second)];
+    }
+
     public override void Render(SqlWriter writer)
     {
         Operand(

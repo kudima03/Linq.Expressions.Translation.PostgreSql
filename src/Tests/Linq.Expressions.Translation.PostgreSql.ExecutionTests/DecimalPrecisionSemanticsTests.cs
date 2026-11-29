@@ -9,7 +9,9 @@ namespace Linq.Expressions.Translation.PostgreSql.ExecutionTests;
 // or overflows, PostgreSQL goes on with the exact value. Fitting them to a decimal
 // would wrap every SUM and every product of decimals into the rounding a quotient
 // needs, and an overflow inside a sum depends on the order of its rows, which SQL
-// does not have; so they are left exact, and the tests say what that gives.
+// does not have; so they are left exact, and the tests say what that gives. Those
+// of a quotient or an average are fitted: they have the places of a decimal, so
+// what is computed from them has more than a client reads.
 // Decimals compare to 10 places in Canonical, so a difference past them is compared
 // in the query against the exact .NET value.
 [Collection(SharedDatabase.Name)]
@@ -238,6 +240,234 @@ public sealed class DecimalPrecisionSemanticsTests(Database database)
                 })
         );
         database.AssertSameRows(rows.AsQueryable().Where(r => r.X / r.Y == Third));
+    }
+
+    // #158: a quotient of a quotient, the inner one named in a subquery and written
+    // once: 1 / 3 / 3 is 0.1111111111111111111111111111 in .NET.
+    [Fact]
+    public void DividesAQuotientTo28Digits()
+    {
+        (decimal X, decimal Y)[] rows = [(1m, 3m), (2m, 7m), (5m, 7m), (16m, 3m)];
+
+        database.AssertSameRows(
+            rows.AsQueryable()
+                .Select(r => new
+                {
+                    r.X,
+                    r.Y,
+                    Ninth = r.X / r.Y / r.Y == 0.1111111111111111111111111111m,
+                    Whole = r.X / (r.X / r.Y) == r.Y,
+                    Deep = r.X
+                        / r.Y
+                        / r.Y
+                        / r.Y
+                        / r.Y
+                        / r.Y
+                        / r.Y
+                        / r.Y
+                        / r.Y
+                        / r.Y
+                        / r.Y,
+                })
+        );
+    }
+
+    // #158: a quotient named in a subquery wherever a value of the row is read: a
+    // filter, a sort, the keys of a join and of a group, a distinct value, the step
+    // of a recursion.
+    [Fact]
+    public void ReadsAQuotientWhereverAValueOfTheRowIs()
+    {
+        (decimal X, decimal Y)[] rows = [(1m, 3m), (2m, 7m), (5m, 7m), (16m, 3m)];
+        IQueryable<(decimal X, decimal Y)> source = rows.AsQueryable();
+
+        database.AssertSameRows(source.Where(r => r.X / r.Y / r.Y > 0.1m));
+        database.AssertSameSequence(
+            source.OrderBy(r => r.X / r.Y / r.Y).Select(r => r.X)
+        );
+        database.AssertSameRows(
+            source.Join(source, a => a.X / a.Y, b => b.X / b.Y, (a, b) => a.X + b.X)
+        );
+        database.AssertSameRows(source.Select(r => r.X / r.Y / 2m).Distinct());
+        database.AssertSameRows(
+            source
+                .GroupBy(r => r.Y / 3m)
+                .Select(g => new
+                {
+                    g.Key,
+                    Count = g.Count(),
+                    Sixth = g.Key / 2m,
+                })
+        );
+        database.AssertSameRows(
+            Trees.WithRecursive(
+                source.Select(r => r.X),
+                level => level.Where(x => x > 1m).Select(x => x / 3m),
+                20
+            )
+        );
+    }
+
+    // #158: a key of GROUP BY that is an expression is not found in a subquery
+    // (subquery uses ungrouped column from outer query), nor is an aggregate without
+    // a column or a window function, which a subquery takes for its own: a quotient
+    // of them is written twice.
+    [Fact]
+    public void DividesWhatASelectComputesOfItsRows()
+    {
+        (decimal X, decimal Y)[] rows = [(1m, 3m), (2m, 7m), (5m, 7m), (16m, 3m)];
+        IQueryable<(decimal X, decimal Y)> source = rows.AsQueryable();
+
+        database.AssertSameRows(source.GroupBy(r => r.X + r.Y).Select(g => g.Key / 3m));
+        database.AssertSameRows(
+            source.GroupBy(r => r.X + r.Y).Select(g => g.Key).Where(k => k / 3m > 4m)
+        );
+        database.AssertSameSequence(
+            source.GroupBy(r => r.X + r.Y).Select(g => g.Key).OrderBy(k => k / 3m)
+        );
+        database.AssertSameRows(
+            source
+                .GroupBy(r => r.Y)
+                .Select(g => new
+                {
+                    g.Key,
+                    Third = g.Key / 3m,
+                    Mean = g.Sum(r => r.X) / g.Count() / 2m,
+                    Share = g.Sum(r => r.X / g.Key),
+                })
+        );
+        database.AssertSameRows(
+            source.Select(r => new { r.X, Share = r.X / source.Sum(p => p.X) / 2m })
+        );
+    }
+
+    // #159: 1 / 3 * 1.5 is 0.49999999999999999999999999995 in numeric, a place more
+    // than a decimal holds, and 1 / 3 + 100 has 31 digits: read, both failed with
+    // OverflowException. .NET rounds them to 0.5 and 100.33333333333333333333333333.
+    [Fact]
+    public void ReadsWhatIsComputedFromAQuotient()
+    {
+        (decimal X, decimal Y)[] rows = [(1m, 3m), (2m, 7m), (5m, 7m), (16m, 3m)];
+
+        database.AssertSameRows(
+            rows.AsQueryable()
+                .Select(r => new
+                {
+                    r.X,
+                    r.Y,
+                    Product = r.X / r.Y * 1.5m,
+                    Double = r.X / r.Y * 2m,
+                    Square = r.X / r.Y * (r.X / r.Y),
+                    Sum = (r.X / r.Y) + 100m,
+                    Difference = 100m - (r.X / r.Y),
+                    Negated = -(r.X / r.Y) * 1.5m,
+                    Remainder = r.X / r.Y % 0.7m * 1.5m,
+                    Greater = Math.Max(r.X / r.Y, 1m) * 1.5m,
+                    Absolute = Math.Abs(r.X / r.Y) - 100m,
+                    Chosen = (r.X > 1m ? r.X / r.Y : r.Y) * 1.5m,
+                    Half = r.X / r.Y * 1.5m == 0.5m,
+                    Hundred = (r.X / r.Y) + 100m == 100.33333333333333333333333333m,
+                })
+        );
+    }
+
+    // #159: the sum of quotients has their places and more digits, and so has what
+    // is computed from the greatest of them, their mean or the first of them.
+    [Fact]
+    public void ReadsWhatIsAggregatedFromQuotients()
+    {
+        (int Key, decimal X, decimal Y)[] rows =
+        [
+            (1, 1m, 3m),
+            (1, 2m, 7m),
+            (1, 16m, 3m),
+            (2, 5m, 7m),
+            (2, 1m, 3m),
+        ];
+        IQueryable<(int Key, decimal X, decimal Y)> source = rows.AsQueryable();
+
+        database.AssertSameRows(
+            source
+                .GroupBy(r => r.Key)
+                .Select(g => new
+                {
+                    g.Key,
+                    Sum = g.Sum(r => r.X / r.Y * 100m),
+                    Greatest = g.Max(r => r.X / r.Y) + 10m,
+                    Mean = g.Average(r => r.X / r.Y) * 1.5m,
+                    First = g.OrderBy(r => r.X).Select(r => r.X / r.Y).First() + 10m,
+                })
+        );
+        database.AssertSameResult(
+            Rows(rows.Select(r => r.X / r.Y).ToArray()),
+            q => q.Sum(x => x / 3m * 100m)
+        );
+        database.AssertSameRows(
+            Trees.Over(
+                source.Select(r => r.X / r.Y),
+                null,
+                rows => rows.Order(),
+                PostgreSqlFrame.Rows(null, 0),
+                (v, w) => new { Value = v, Running = w.Rows.Sum(r => r * 100m) }
+            )
+        );
+    }
+
+    // #159: a quotient read through a derived table, a set operation, a left join or
+    // a subquery is the same quotient.
+    [Fact]
+    public void ReadsWhatIsComputedFromAQuotientOfAnotherSelect()
+    {
+        (decimal X, decimal Y)[] rows = [(1m, 3m), (2m, 7m), (5m, 7m), (16m, 3m)];
+        IQueryable<(decimal X, decimal Y)> source = rows.AsQueryable();
+
+        database.AssertSameRows(
+            source.Select(r => r.X / r.Y).Distinct().Select(x => x * 1.5m)
+        );
+        database.AssertSameRows(
+            source
+                .Select(r => r.X / r.Y)
+                .Concat(source.Select(r => r.X))
+                .Select(x => x + 100m)
+        );
+        database.AssertSameRows(
+            source
+                .Select(r => r.X)
+                .Concat(source.Select(r => r.X / r.Y))
+                .Select(x => x + 100m)
+        );
+        database.AssertSameRows(
+            source
+                .Where(r => r.X > 100m)
+                .Select(r => r.X / r.Y)
+                .DefaultIfEmpty()
+                .Select(x => x + 100m)
+        );
+        database.AssertSameRows(
+            source.Select(r => new
+            {
+                r.X,
+                Total = source.Where(p => p.Y == r.Y).Sum(p => p.X / p.Y) + 100m,
+            })
+        );
+    }
+
+    // 5 / 7 * 1.5 is 1.07142857142857142857142857145: .NET rounds the tie to the
+    // even 1.0714285714285714285714285714, the translation away from zero, as it
+    // does for a quotient.
+    [Fact]
+    public void RoundsATieOfWhatIsComputedFromAQuotientAwayFromZero()
+    {
+        IQueryable<decimal> query = new[] { 5m, 12m }
+            .AsQueryable()
+            .Where(x => x < 10m)
+            .Select(x => x / 7m * 1.5m);
+
+        Assert.Equal(
+            [1.0714285714285714285714285714m],
+            new EnumerableQuery<decimal>(query.Expression).ToList()
+        );
+        Assert.Equal([1.0714285714285714285714285715m], Decimals(query.Expression));
     }
 
     // .NET rounds 0.111111111111111 squared to 28 places; numeric keeps all 30, which
