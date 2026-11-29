@@ -254,7 +254,7 @@ public sealed record ConditionalTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CASE WHEN t0."IsPaid" THEN t0."Total" * 2 ELSE (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 2 AS q) AS v) END
+                SELECT CASE WHEN t0."IsPaid" THEN t0."Total" * 2 ELSE (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 2 AS q OFFSET 0) AS v) END
                 FROM "Order" AS t0
                 """
             ),

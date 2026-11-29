@@ -16,7 +16,7 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v) * 1.5 AS q) AS v)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v) * 1.5 AS q OFFSET 0) AS v)
                 FROM "Order" AS t0
                 """
             ),
@@ -32,7 +32,7 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT 100 + (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v) AS q) AS v)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT 100 + (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v) AS q OFFSET 0) AS v)
                 FROM "Order" AS t0
                 """
             ),
@@ -48,7 +48,7 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v) - t0."Total" AS q) AS v)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v) - t0."Total" AS q OFFSET 0) AS v)
                 FROM "Order" AS t0
                 """
             ),
@@ -67,7 +67,7 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CASE WHEN (ABS(((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v) * 100) - TRUNC((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v) * 100)) = 0.5) AND (MOD(TRUNC((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v) * 100), 2) = 0) THEN TRUNC((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v), 2) ELSE ROUND((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v), 2) END * CAST(t0."Quantity" AS numeric)
+                SELECT CASE WHEN (ABS(((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v) * 100) - TRUNC((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v) * 100)) = 0.5) AND (MOD(TRUNC((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v) * 100), 2) = 0) THEN TRUNC((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v), 2) ELSE ROUND((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v), 2) END * CAST(t0."Quantity" AS numeric)
                 FROM "Order" AS t0
                 """
             ),
@@ -83,7 +83,7 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT -(SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v) * 2 AS q) AS v)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT -(SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v) * 2 AS q OFFSET 0) AS v)
                 FROM "Order" AS t0
                 """
             ),
@@ -99,7 +99,7 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ABS((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v)) * 2 AS q) AS v)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ABS((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v)) * 2 AS q OFFSET 0) AS v)
                 FROM "Order" AS t0
                 """
             ),
@@ -115,7 +115,7 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT GREATEST((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v), 1) * 2 AS q) AS v)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT GREATEST((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v), 1) * 2 AS q OFFSET 0) AS v)
                 FROM "Order" AS t0
                 """
             ),
@@ -133,7 +133,7 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT CASE WHEN t0."IsPaid" THEN (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v) ELSE 1 END * 2 AS q) AS v)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT CASE WHEN t0."IsPaid" THEN (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v) ELSE 1 END * 2 AS q OFFSET 0) AS v)
                 FROM "Order" AS t0
                 """
             ),
@@ -151,7 +151,7 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT CASE WHEN t0."IsPaid" THEN 1 ELSE (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v) END * 2 AS q) AS v)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT CASE WHEN t0."IsPaid" THEN 1 ELSE (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v) END * 2 AS q OFFSET 0) AS v)
                 FROM "Order" AS t0
                 """
             ),
@@ -175,7 +175,7 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT CASE WHEN t0."IsPaid" THEN (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v) WHEN t0."Quantity" > 1 THEN 1 ELSE 2 END * 2 AS q) AS v)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT CASE WHEN t0."IsPaid" THEN (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v) WHEN t0."Quantity" > 1 THEN 1 ELSE 2 END * 2 AS q OFFSET 0) AS v)
                 FROM "Order" AS t0
                 """
             ),
@@ -191,7 +191,7 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT LEAST((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v), 1) * 2 AS q) AS v)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT LEAST((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v), 1) * 2 AS q OFFSET 0) AS v)
                 FROM "Order" AS t0
                 """
             ),
@@ -208,7 +208,7 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v) % 0.7) * 2 AS q) AS v)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v) % 0.7) * 2 AS q OFFSET 0) AS v)
                 FROM "Order" AS t0
                 """
             ),
@@ -224,7 +224,7 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT (10 % (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v)) * 2 AS q) AS v)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT (10 % (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v)) * 2 AS q OFFSET 0) AS v)
                 FROM "Order" AS t0
                 """
             ),
@@ -240,7 +240,7 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT COALESCE((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Discount", 30) / 3 AS q) AS v), 1) * 2 AS q) AS v)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT COALESCE((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Discount", 30) / 3 AS q OFFSET 0) AS v), 1) * 2 AS q OFFSET 0) AS v)
                 FROM "Order" AS t0
                 """
             ),
@@ -256,7 +256,7 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Discount", 30) / 3 AS q) AS v) * 2 AS q) AS v)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Discount", 30) / 3 AS q OFFSET 0) AS v) * 2 AS q OFFSET 0) AS v)
                 FROM "Order" AS t0
                 """
             ),
@@ -276,7 +276,7 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT TRIM_SCALE(ROUND(COALESCE(SUM((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v)), 0), 29 - LENGTH(CAST(TRUNC(ABS(COALESCE(SUM((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v)), 0)) / 0.79228162514264337593543950335) AS text))))
+                SELECT TRIM_SCALE(ROUND(COALESCE(SUM((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v)), 0), 29 - LENGTH(CAST(TRUNC(ABS(COALESCE(SUM((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v)), 0)) / 0.79228162514264337593543950335) AS text))))
                 FROM "Order" AS t0
                 GROUP BY t0."CustomerId"
                 """
@@ -297,7 +297,7 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT TRIM_SCALE(ROUND(MAX((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v)) + 10, 29 - LENGTH(CAST(TRUNC(ABS(MAX((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v)) + 10) / 0.79228162514264337593543950335) AS text))))
+                SELECT TRIM_SCALE(ROUND(MAX((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v)) + 10, 29 - LENGTH(CAST(TRUNC(ABS(MAX((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v)) + 10) / 0.79228162514264337593543950335) AS text))))
                 FROM "Order" AS t0
                 GROUP BY t0."CustomerId"
                 """
@@ -317,7 +317,7 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT TRIM_SCALE(ROUND((ARRAY_AGG((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v) ORDER BY t0."Id"))[1] * 2, 29 - LENGTH(CAST(TRUNC(ABS((ARRAY_AGG((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v) ORDER BY t0."Id"))[1] * 2) / 0.79228162514264337593543950335) AS text))))
+                SELECT TRIM_SCALE(ROUND((ARRAY_AGG((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v) ORDER BY t0."Id"))[1] * 2, 29 - LENGTH(CAST(TRUNC(ABS((ARRAY_AGG((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v) ORDER BY t0."Id"))[1] * 2) / 0.79228162514264337593543950335) AS text))))
                 FROM "Order" AS t0
                 GROUP BY t0."CustomerId"
                 """
@@ -339,8 +339,8 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT t1."Value" * 2 AS q) AS v)
-                FROM (SELECT DISTINCT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v) AS "Value" FROM "Order" AS t0) AS t1
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT t1."Value" * 2 AS q OFFSET 0) AS v)
+                FROM (SELECT DISTINCT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v) AS "Value" FROM "Order" AS t0) AS t1
                 """
             ),
             new PostgreSqlQuery(query).TextValue
@@ -380,8 +380,8 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT t2."Value" * 2 AS q) AS v)
-                FROM (SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v) AS "Value" FROM "Order" AS t0 UNION ALL SELECT t1."Total" FROM "Order" AS t1) AS t2
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT t2."Value" * 2 AS q OFFSET 0) AS v)
+                FROM (SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v) AS "Value" FROM "Order" AS t0 UNION ALL SELECT t1."Total" FROM "Order" AS t1) AS t2
                 """
             ),
             new PostgreSqlQuery(query).TextValue
@@ -400,8 +400,8 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT t2."Total" * 2 AS q) AS v)
-                FROM (SELECT t0."Total" FROM "Order" AS t0 UNION ALL SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t1."Total", 30) / 3 AS q) AS v) FROM "Order" AS t1) AS t2
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT t2."Total" * 2 AS q OFFSET 0) AS v)
+                FROM (SELECT t0."Total" FROM "Order" AS t0 UNION ALL SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t1."Total", 30) / 3 AS q OFFSET 0) AS v) FROM "Order" AS t1) AS t2
                 """
             ),
             new PostgreSqlQuery(query).TextValue
@@ -420,9 +420,9 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT COALESCE(t1."Value", 0) * 2 AS q) AS v)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT COALESCE(t1."Value", 0) * 2 AS q OFFSET 0) AS v)
                 FROM (SELECT 1) AS t2
-                LEFT JOIN (SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v) AS "Value" FROM "Order" AS t0) AS t1 ON TRUE
+                LEFT JOIN (SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v) AS "Value" FROM "Order" AS t0) AS t1 ON TRUE
                 """
             ),
             new PostgreSqlQuery(query).TextValue
@@ -441,7 +441,7 @@ public sealed record DecimalFittingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT (SELECT TRIM_SCALE(ROUND(COALESCE(SUM((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t1."Total", 30) / 3 AS q) AS v)), 0), 29 - LENGTH(CAST(TRUNC(ABS(COALESCE(SUM((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t1."Total", 30) / 3 AS q) AS v)), 0)) / 0.79228162514264337593543950335) AS text)))) FROM "Order" AS t1 WHERE t1."CustomerId" = t0."Id") + 100 AS q) AS v)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT (SELECT TRIM_SCALE(ROUND(COALESCE(SUM((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t1."Total", 30) / 3 AS q OFFSET 0) AS v)), 0), 29 - LENGTH(CAST(TRUNC(ABS(COALESCE(SUM((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t1."Total", 30) / 3 AS q OFFSET 0) AS v)), 0)) / 0.79228162514264337593543950335) AS text)))) FROM "Order" AS t1 WHERE t1."CustomerId" = t0."Id") + 100 AS q OFFSET 0) AS v)
                 FROM "Customer" AS t0
                 """
             ),

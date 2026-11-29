@@ -4,7 +4,10 @@ namespace Linq.Expressions.Translation.PostgreSql.Tests.Expressions;
 // twice. #158: written twice, a quotient of a quotient doubled the statement at
 // every level. A value of the row is named in a subquery (v.q) and written once; an
 // aggregate, a window function and a key of GROUP BY that is not a column cannot be
-// read from a subquery, so a quotient of them is still written twice.
+// read from a subquery, so a quotient of them is still written twice. #162: the
+// subquery is closed with OFFSET 0, without which PostgreSQL pulls it up, writes
+// its expression for every v.q and plans a quotient of a quotient twice at every
+// level.
 public sealed record DecimalQuotientTests
 {
     [Fact]
@@ -15,7 +18,7 @@ public sealed record DecimalQuotientTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v), 30) / 7 AS q) AS v)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v), 30) / 7 AS q OFFSET 0) AS v)
                 FROM "Order" AS t0
                 """
             ),
@@ -31,7 +34,7 @@ public sealed record DecimalQuotientTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v) AS q) AS v)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v) AS q OFFSET 0) AS v)
                 FROM "Order" AS t0
                 """
             ),
@@ -53,7 +56,7 @@ public sealed record DecimalQuotientTests
             expected =
                 "(SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND("
                 + expected
-                + ", 30) / 3 AS q) AS v)";
+                + ", 30) / 3 AS q OFFSET 0) AS v)";
         }
         Expression query = Orders
             .Select(Expression.Lambda<Func<Order, decimal>>(quotient, order))
@@ -82,7 +85,7 @@ public sealed record DecimalQuotientTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v)
                 FROM "Order" AS t0
                 GROUP BY t0."Total"
                 """
@@ -149,9 +152,9 @@ public sealed record DecimalQuotientTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT TRIM_SCALE(ROUND(ROUND((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v), 30) / 7, 29 - LENGTH(CAST(TRUNC(ABS(ROUND((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v), 30) / 7) / 0.79228162514264337593543950335) AS text))))
+                SELECT TRIM_SCALE(ROUND(ROUND((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v), 30) / 7, 29 - LENGTH(CAST(TRUNC(ABS(ROUND((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v), 30) / 7) / 0.79228162514264337593543950335) AS text))))
                 FROM "Order" AS t0
-                GROUP BY (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q) AS v)
+                GROUP BY (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 3 AS q OFFSET 0) AS v)
                 """
             ),
             new PostgreSqlQuery(query).TextValue

@@ -341,6 +341,45 @@ public sealed class DecimalPrecisionSemanticsTests(Database database)
         );
     }
 
+    // #162: PostgreSQL pulls a subquery without FROM up into the one around it and
+    // puts its expression in the place of both v.q, so a quotient of a quotient was
+    // planned twice at every level: 2^n - 1 plans for n divisions, 1.6 s of planning
+    // for sixteen and the backend killed for want of memory at eighteen, which takes
+    // every other session with it. OFFSET 0 keeps the subquery where it is written,
+    // and thirty levels are thirty plans. 3^30 divided by 3 thirty times is 1.
+    [Fact]
+    public void PlansThirtyQuotientsNestedInEachOtherOnceEach()
+    {
+        IQueryable<decimal> query = new[]
+        {
+            205891132094649m,
+            10000000000000000000000000000m,
+            2m,
+        }.AsQueryable();
+        for (int level = 0; level < 30; level++)
+        {
+            query = query.Select(x => x / 3m);
+        }
+
+        database.AssertSameRows(query);
+    }
+
+    // #162: the same of what is computed from a quotient at every level, a value
+    // rounded to tens thirty times over.
+    [Fact]
+    public void PlansThirtyRoundedQuotientsNestedInEachOtherOnceEach()
+    {
+        IQueryable<decimal> query = new[] { 12.5m, 1234.56m, -7.5m, 0m }.AsQueryable();
+        for (int level = 0; level < 30; level++)
+        {
+            query = query.Select(x =>
+                Math.Round((x + 2.5m) / 10m, MidpointRounding.AwayFromZero) * 10m
+            );
+        }
+
+        database.AssertSameRows(query);
+    }
+
     // #159: 1 / 3 * 1.5 is 0.49999999999999999999999999995 in numeric, a place more
     // than a decimal holds, and 1 / 3 + 100 has 31 digits: read, both failed with
     // OverflowException. .NET rounds them to 0.5 and 100.33333333333333333333333333.
