@@ -191,35 +191,35 @@ internal sealed partial class Translator
         {
             nameof(Queryable.Where) => Where(source, Lambda(call, 1)),
             nameof(Queryable.Select) => Select(source, Lambda(call, 1)),
-            nameof(Queryable.Order) => Order(source, false, IsOrdinal(call)),
-            nameof(Queryable.OrderDescending) => Order(source, true, IsOrdinal(call)),
+            nameof(Queryable.Order) => Order(source, false, Sorted(call)),
+            nameof(Queryable.OrderDescending) => Order(source, true, Sorted(call)),
             nameof(Queryable.OrderBy) => Order(
                 source,
                 Lambda(call, 1),
                 false,
                 false,
-                IsOrdinal(call)
+                Sorted(call)
             ),
             nameof(Queryable.OrderByDescending) => Order(
                 source,
                 Lambda(call, 1),
                 true,
                 false,
-                IsOrdinal(call)
+                Sorted(call)
             ),
             nameof(Queryable.ThenBy) => Order(
                 source,
                 Lambda(call, 1),
                 false,
                 true,
-                IsOrdinal(call)
+                Sorted(call)
             ),
             nameof(Queryable.ThenByDescending) => Order(
                 source,
                 Lambda(call, 1),
                 true,
                 true,
-                IsOrdinal(call)
+                Sorted(call)
             ),
             nameof(Queryable.Skip) => Skip(source, Count(call.Arguments[1])),
             nameof(Queryable.Take) => Take(source, Count(call.Arguments[1])),
@@ -304,18 +304,18 @@ internal sealed partial class Translator
         LambdaExpression selector,
         bool descending,
         bool then,
-        bool ordinal
+        TextOrder order
     )
     {
         SelectQuery query = Open(source, Barrier.Paging | Barrier.Distinct);
-        return Ordered(query, Bind(selector, query.Shape), descending, then, ordinal);
+        return Ordered(query, Bind(selector, query.Shape), descending, then, order);
     }
 
     // Order() sorts the elements themselves.
-    private SelectQuery Order(SqlQuery source, bool descending, bool ordinal)
+    private SelectQuery Order(SqlQuery source, bool descending, TextOrder order)
     {
         SelectQuery query = Open(source, Barrier.Paging | Barrier.Distinct);
-        return Ordered(query, query.Shape, descending, false, ordinal);
+        return Ordered(query, query.Shape, descending, false, order);
     }
 
     private static SelectQuery Ordered(
@@ -323,7 +323,7 @@ internal sealed partial class Translator
         Shape key,
         bool descending,
         bool then,
-        bool ordinal,
+        TextOrder order,
         bool nullsLast = false
     )
     {
@@ -334,11 +334,7 @@ internal sealed partial class Translator
             .. key.Columns()
                 .Where(column => column.Value is not SqlConstant)
                 .SelectMany(column =>
-                    Keys(
-                        ordinal ? CodeUnits(column.Value) : column.Value,
-                        descending,
-                        descending || nullsLast
-                    )
+                    Keys(Keyed(column.Value, order), descending, descending || nullsLast)
                 ),
         ];
         // A later OrderBy sorts the elements the earlier one ordered, which keep their

@@ -4,9 +4,9 @@ namespace Linq.Expressions.Translation.PostgreSql.ExecutionTests;
 
 // The order of text: StringComparer.Ordinal compares UTF-16 code units, so a
 // character outside the Basic Multilingual Plane (a surrogate pair from U+D800)
-// orders before U+E000..U+FFFF, where code points order it after them; without a
-// comparer LINQ to Objects compares with the current culture and SQL with the
-// collation of the database.
+// orders before U+E000..U+FFFF, where code points order it after them, as
+// PostgreSqlCollation.C, the "C" collation, does; without a comparer LINQ to Objects
+// compares with the current culture and SQL with the collation of the database.
 [Collection(SharedDatabase.Name)]
 public sealed class TextOrderSemanticsTests(Database database)
 {
@@ -92,6 +92,151 @@ public sealed class TextOrderSemanticsTests(Database database)
                             .OrderBy(n => n, StringComparer.Ordinal)
                     ),
                 })
+        );
+    }
+
+    // #160: COLLATE "C" orders "a", "é", "ａ", "�", "😀" (U+0061, U+00E9, U+FF41,
+    // U+FFFD, U+1F600), the emoji last, where StringComparer.Ordinal has it before
+    // "ａ"; the comparer orders the same in memory.
+    [Fact]
+    public void OrdersSequenceByCodePoints()
+    {
+        string?[] words = ["ａ", "😀", "a", null, "é", "�", ""];
+
+        database.AssertSameSequence(
+            words.AsQueryable().OrderBy(s => s, PostgreSqlCollation.C)
+        );
+        database.AssertSameSequence(
+            words.AsQueryable().OrderDescending(PostgreSqlCollation.C)
+        );
+        Assert.Equal(
+            ["a", "é", "ａ", "�", "😀"],
+            new[] { "ａ", "😀", "a", "é", "�" }.Order(PostgreSqlCollation.C)
+        );
+    }
+
+    // #160: the same order over a table column, in a window and for MinBy and MaxBy.
+    [Fact]
+    public void OrdersColumnByCodePoints()
+    {
+        database.AssertSameSequence(
+            Orders
+                .OrderBy(o => o.Id == 1 ? "�" : o.Note, PostgreSqlCollation.C)
+                .ThenBy(o => o.Id)
+                .Select(o => o.Id)
+        );
+        database.AssertSameSequence(
+            Orders
+                .OrderBy(o => o.CustomerId)
+                .ThenByDescending(o => o.Id == 1 ? "�" : o.Note, PostgreSqlCollation.C)
+                .ThenBy(o => o.Id)
+                .Select(o => o.Id)
+        );
+        database.AssertSameRows(
+            Trees.Over(
+                Orders.Where(o => o.Note != null),
+                null,
+                rows =>
+                    rows.OrderBy(o => o.Id == 1 ? "�" : o.Note, PostgreSqlCollation.C)
+                        .ThenBy(o => o.Id),
+                null,
+                (o, w) => new { o.Id, Number = w.RowNumber() }
+            )
+        );
+        database.AssertSameResult(
+            Orders.Where(o => o.Note != null),
+            q => q.MaxBy(o => o.Id == 1 ? "�" : o.Note, PostgreSqlCollation.C)
+        );
+        database.AssertSameResult(
+            Orders.Where(o => o.Note != null),
+            q => q.MinBy(o => o.Id == 1 ? "�" : o.Note, PostgreSqlCollation.C)
+        );
+    }
+
+    // #160: MAX(... COLLATE "C") is the emoji, of a sequence, a group and an array.
+    [Fact]
+    public void TakesExtremesByCodePoints()
+    {
+        IQueryable<string?> notes = Orders.Select(o => o.Id == 1 ? "�" : o.Note);
+
+        database.AssertSameResult(notes, q => q.Max(PostgreSqlCollation.C));
+        database.AssertSameResult(notes, q => q.Min(PostgreSqlCollation.C));
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.CustomerId)
+                .Select(g => new
+                {
+                    g.Key,
+                    Greatest = g.Select(o => o.Id == 1 ? "�" : o.Note)
+                        .Max(PostgreSqlCollation.C),
+                    Least = g.Select(o => o.Number).Min(PostgreSqlCollation.C),
+                })
+        );
+        database.AssertSameRows(
+            Orders.Select(o => new
+            {
+                o.Id,
+                Greatest = new[] { o.Note, "�", null }.Max(PostgreSqlCollation.C),
+                Least = new[] { o.Note, "�" }.Min(PostgreSqlCollation.C),
+            })
+        );
+    }
+
+    // #160: STRING_AGG(... ORDER BY ... COLLATE "C") joins the emoji after "�", the
+    // distinct values too.
+    [Fact]
+    public void JoinsGroupInCodePointOrder()
+    {
+        database.AssertSameRows(
+            Orders
+                .Where(o => o.Note != null)
+                .GroupBy(o => 1)
+                .Select(g => new
+                {
+                    Notes = string.Join(
+                        ",",
+                        g.Select(o => o.Id == 1 ? "�" : o.Note)
+                            .OrderBy(n => n, PostgreSqlCollation.C)
+                    ),
+                    Distinct = string.Join(
+                        ",",
+                        g.Select(o => o.Id == 1 ? "�" : o.Note)
+                            .Distinct()
+                            .OrderByDescending(n => n, PostgreSqlCollation.C)
+                    ),
+                    First = g.OrderBy(
+                            o => o.Id == 1 ? "�" : o.Note,
+                            PostgreSqlCollation.C
+                        )
+                        .ThenBy(o => o.Id)
+                        .Select(o => o.Id)
+                        .First(),
+                })
+        );
+    }
+
+    // #160: C.Compare(a, b) against 0 compares code points, a null below every
+    // string: "😀" is above "�" and a null note below it.
+    [Fact]
+    public void ComparesByCodePoints()
+    {
+        database.AssertSameRows(
+            Orders.Select(o => new
+            {
+                o.Id,
+                Above = PostgreSqlCollation.C.Compare(o.Note, "�") > 0,
+                NotBelow = PostgreSqlCollation.C.Compare(o.Note, "�") >= 0,
+                Below = PostgreSqlCollation.C.Compare(o.Note, "�") < 0,
+                NotAbove = PostgreSqlCollation.C.Compare(o.Note, "�") <= 0,
+                Same = PostgreSqlCollation.C.Compare(o.Note, "�") == 0,
+                Other = PostgreSqlCollation.C.Compare(o.Note, o.Number) != 0,
+                Before = PostgreSqlCollation.C.Compare(o.Note, o.Number) < 0,
+            })
+        );
+        database.AssertSameRows(
+            new[] { "ａ", "😀", "a", "é", "�" }
+                .AsQueryable()
+                .Where(s => PostgreSqlCollation.C.Compare(s, "�") > 0)
         );
     }
 

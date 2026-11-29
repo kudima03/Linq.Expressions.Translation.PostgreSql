@@ -124,7 +124,7 @@ internal sealed partial class Translator
     }
 
     // The ORDER BY of a window: OrderBy (or Order) of its rows, then ThenBy, each
-    // ascending or descending and by the default or the ordinal comparer.
+    // ascending or descending and by the default comparer or one that has an order.
     private List<Ordering> WindowOrder(LambdaExpression orderBy, Shape row, bool ranged)
     {
         List<Ordering> order = [];
@@ -138,8 +138,8 @@ internal sealed partial class Translator
             string name = sort.Method.Name;
             bool sorted =
                 name is nameof(Enumerable.Order) or nameof(Enumerable.OrderDescending);
-            bool ordinal = IsOrdinal(sort);
-            if (sort.Arguments.Count > (sorted ? 1 : 2) && !ordinal)
+            TextOrder text = Sorted(sort);
+            if (sort.Arguments.Count > (sorted ? 1 : 2) && text == TextOrder.Collated)
             {
                 throw Unsupported.Method(sort.Method);
             }
@@ -152,11 +152,7 @@ internal sealed partial class Translator
                     .SelectMany(column =>
                         ranged && column.Value.Nullable
                             ? [new Ordering(column.Value, descending)]
-                            : Keys(
-                                ordinal ? CodeUnits(column.Value) : column.Value,
-                                descending,
-                                descending
-                            )
+                            : Keys(Keyed(column.Value, text), descending, descending)
                     )
             );
             body = sort.Arguments[0];

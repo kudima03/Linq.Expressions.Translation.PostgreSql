@@ -136,8 +136,8 @@ internal sealed partial class Translator
     {
         return
             call.Method.GetParameters().Any(IsRejected)
-            && !IsOrdinal(call)
-            && !IsOrdinallyCompared(call)
+            && Sorted(call) == TextOrder.Collated
+            && Extreme(call) == TextOrder.Collated
             && Position(call) is null
             ? throw Unsupported.Method(call.Method)
             : Query(call.Arguments[0]);
@@ -263,7 +263,7 @@ internal sealed partial class Translator
                 key,
                 call.Method.Name == nameof(Queryable.MaxBy),
                 false,
-                IsOrdinal(call),
+                Sorted(call),
                 key is ScalarShape
             );
     }
@@ -335,10 +335,10 @@ internal sealed partial class Translator
     private SqlScalarSubquery Aggregated(SqlQuery source, MethodCallExpression call)
     {
         SelectQuery query = Unordered(Open(source, Barrier.Aggregation, false));
-        if (IsOrdinallyCompared(call))
+        if (Extreme(call) != TextOrder.Collated)
         {
             (query, SqlExpression text) = Owning(query, Scalar(query.Shape), false);
-            query.Shape = new ScalarShape(Ordinal(text, null, call));
+            query.Shape = new ScalarShape(Extreme(text, null, call));
             return new SqlScalarSubquery(query, call.Type);
         }
         (query, SqlExpression value) = Owning(

@@ -35,20 +35,24 @@ internal sealed partial class Translator
         typeof(string)
     );
 
-    private static SqlCollation CodeUnits(SqlExpression text)
+    // The key a text is sorted and compared by in an order: in the "C" collation,
+    // the text itself for the order of code points, which that collation is.
+    private static SqlExpression Keyed(SqlExpression text, TextOrder order)
     {
-        return new SqlCollation(Key(text));
+        return order == TextOrder.Collated ? text : new SqlCollation(Key(text, order));
     }
 
     // The key without its collation, which the other side of a comparison gives it.
-    private static SqlExpression Key(SqlExpression text)
+    private static SqlExpression Key(SqlExpression text, TextOrder order)
     {
-        return text switch
-        {
-            SqlConstant { Value: string value } => Text(Keyed(value)),
-            SqlConstant => text,
-            _ => Replaced(text, Astral, Prefixed),
-        };
+        return order != TextOrder.CodeUnits
+            ? text
+            : text switch
+            {
+                SqlConstant { Value: string value } => Text(Keyed(value)),
+                SqlConstant => text,
+                _ => Replaced(text, Astral, Prefixed),
+            };
     }
 
     // The key of a constant text: U+D7FF before every surrogate pair.
@@ -63,18 +67,27 @@ internal sealed partial class Translator
         );
     }
 
-    // The text of a key of the ordinal order, in the collation of the database.
-    private static SqlCollation Restored(SqlExpression key, bool nullable)
+    // The text of an extreme of the keys of an order, in the collation of the
+    // database: the key of the ordinal order without its markers.
+    private static SqlExpression Restored(
+        SqlExpression key,
+        bool nullable,
+        TextOrder order
+    )
     {
-        return new SqlCollation(
-            new SqlFunction(
-                "REGEXP_REPLACE",
-                [key, Prefix, Text("\\1"), Text("g")],
-                typeof(string),
-                nullable
-            ),
-            "default"
-        );
+        return order == TextOrder.Collated
+            ? key
+            : new SqlCollation(
+                order == TextOrder.CodePoints
+                    ? key
+                    : new SqlFunction(
+                        "REGEXP_REPLACE",
+                        [key, Prefix, Text("\\1"), Text("g")],
+                        typeof(string),
+                        nullable
+                    ),
+                "default"
+            );
     }
 
     private static SqlFunction Replaced(
@@ -91,37 +104,57 @@ internal sealed partial class Translator
         );
     }
 
-    // Any other comparer stays rejected.
-    private static bool IsOrdinal(MethodCallExpression call)
+    // The order a comparer asks for: StringComparer.Ordinal and
+    // PostgreSqlCollation.C are the comparers that have one of their own.
+    private static TextOrder Order(Expression? comparer)
     {
-        return Sorts.Contains(call.Method.Name)
-            && call.Arguments[^1] is ConstantExpression { Value: object comparer }
-            && ReferenceEquals(comparer, StringComparer.Ordinal);
+        object? value = (comparer as ConstantExpression)?.Value;
+        return ReferenceEquals(value, StringComparer.Ordinal) ? TextOrder.CodeUnits
+            : ReferenceEquals(value, PostgreSqlCollation.C) ? TextOrder.CodePoints
+            : TextOrder.Collated;
     }
 
-    // CompareOrdinal(a, b) compared with 0 is an ordinal comparison of a with b.
+    // The order of a sort by its comparer; any other comparer stays rejected.
+    private static TextOrder Sorted(MethodCallExpression call)
+    {
+        return Sorts.Contains(call.Method.Name)
+            ? Order(call.Arguments[^1])
+            : TextOrder.Collated;
+    }
+
+    // CompareOrdinal(a, b) and PostgreSqlCollation.C.Compare(a, b) compared with 0
+    // are a comparison of a with b in the order of the comparer.
     private static MethodCallExpression? Ordinal(Expression left, Expression right)
     {
         return
             left is MethodCallExpression { Arguments.Count: 2 } call
-            && call.Method.Name == nameof(string.CompareOrdinal)
-            && call.Method.DeclaringType == typeof(string)
+            && Compared(call) != TextOrder.Collated
             && right is ConstantExpression { Value: 0 }
             ? call
             : null;
     }
 
-    // CompareOrdinal ranks null below every string: a null lesser side makes < and <=
-    // true, unless the greater side is null too and the comparison is strict.
+    private static TextOrder Compared(MethodCallExpression call)
+    {
+        return call.Method.Name == nameof(string.CompareOrdinal)
+            && call.Method.DeclaringType == typeof(string)
+                ? TextOrder.CodeUnits
+            : Order(call.Object) == TextOrder.CodePoints ? TextOrder.CodePoints
+            : TextOrder.Collated;
+    }
+
+    // Both rank null below every string: a null lesser side makes < and <= true,
+    // unless the greater side is null too and the comparison is strict.
     private SqlExpression Ranked(MethodCallExpression call, string symbol)
     {
+        TextOrder order = Compared(call);
         SqlExpression left = Sql(call.Arguments[0]);
         SqlExpression right = Sql(call.Arguments[1]);
         SqlExpression comparison = new SqlBinary(
             symbol,
             SqlBinaryKind.Comparison,
-            CodeUnits(left),
-            Key(right),
+            Keyed(left, order),
+            Key(right, order),
             typeof(bool),
             left.Nullable || right.Nullable
         );
