@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-preview.0.11.0] - 2026-11-29
+
 ### Added
 
 - `PostgreSqlCollation.C`, a marker for PostgreSQL's `"C"` collation, the order of code points, which no .NET comparer names since `StringComparer.Ordinal` is the order of UTF-16 code units (0.1.0-preview.0.10.1): a character above U+FFFF comes after U+E000..U+FFFF there and before them in UTF-16. It is an `IComparer<string?>`, accepted wherever `StringComparer.Ordinal` is (`OrderBy`, `ThenBy` and their descending forms, `Order`, `Min`, `Max`, `MinBy`, `MaxBy`, the order of a window, of the elements of a group and of `string.Join`, `Max` and `Min` of an array) and written as the collation alone, without the key of the ordinal order and its `REGEXP_REPLACE`: `ORDER BY t0."Name" COLLATE "C"`, `MAX(t0."Number" COLLATE "C") COLLATE "default"`. `PostgreSqlCollation.C.Compare(a, b)` compared with `0` is the comparison in that collation, a null below every string, as `string.CompareOrdinal(a, b)` is in its order: `(t0."Email" IS NULL) OR (t0."Email" COLLATE "C" < 'C')`. Unlike the other markers it is a comparer of its own, which orders by code points when called, so a tree that holds it runs in memory too.
