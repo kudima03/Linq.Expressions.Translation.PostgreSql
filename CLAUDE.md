@@ -62,6 +62,11 @@ The repository is not part of the Pure ecosystem: do not reference `Pure.*` pack
 - A disagreement with LINQ to Objects is kept as `[Fact(Skip = "#<issue>: ...")]` (`xUnit1004` is suppressed for that).
 - `stryker-config.json` filters these tests out of mutation testing, like the performance tests.
 
+**Native AOT test project:** `Linq.Expressions.Translation.PostgreSql.AotTests` is an executable, not a test project (`dotnet test` skips it): it compiles the sources of the test project (all but `Markers/MarkerTests.cs`, which calls the markers through `MakeGenericMethod`) and runs every fact and theory row through a reflection runner (`Program`).
+- The `Native AOT` workflow (`.github/workflows/native-aot.yml`) publishes it with `PublishAot` and runs the executable on PRs to `main`: `dotnet publish Tests/Linq.Expressions.Translation.PostgreSql.AotTests --configuration Release --output bin/aot && ./bin/aot/Linq.Expressions.Translation.PostgreSql.AotTests`. Run under the JIT (`dotnet run`), it proves nothing about Native AOT.
+- It keeps exactly what the README tells an application to keep (the assembly is rooted for the properties of the queried types, `decimal` operators, the type of a tuple array written in a lambda). A test that fails only there is a Native AOT problem: fix it in the library, or document it in the README section "Native AOT and trimming" and keep it in `Program` the way an application would.
+- The test classes are records, which the Native AOT flavour of xunit (`xunit.v3.aot`) does not discover; hence the runner.
+
 **Multi-targeting:** net8.0, net9.0, net10.0, net11.0.
 
 **Publishing:** triggered by pushing a semver tag (pattern `*.*.*`). The tag becomes the `PackageVersion`. The workflow publishes to both GitHub Packages and NuGet.org. `dotnet pack` validates the public API against `PackageValidationBaselineVersion` (the latest released tag, from `git describe --tags --abbrev=0`); move it to the new tag after a release.

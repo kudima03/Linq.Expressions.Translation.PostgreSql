@@ -1,0 +1,24 @@
+name: Native AOT
+
+on:
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  native-aot:
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ./src
+    steps:
+    - uses: actions/checkout@v7
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 11.x.x
+    - name: Publish the tests as a Native AOT executable
+      run: dotnet publish Tests/Linq.Expressions.Translation.PostgreSql.AotTests --configuration Release --output bin/aot
+    - name: Run the tests
+      run: ./bin/aot/Linq.Expressions.Translation.PostgreSql.AotTests

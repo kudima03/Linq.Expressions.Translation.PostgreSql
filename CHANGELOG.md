@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The tests of the repository run as a Native AOT executable on every pull request (`Tests/Linq.Expressions.Translation.PostgreSql.AotTests`, the `Native AOT` workflow), so that what the package claims with `IsAotCompatible` is what a Native AOT application gets.
+
+### Changed
+
+- The README documents what a trimmed or Native AOT application has to keep, with the failure each one causes and how to keep it: the public properties of the queried types (a property no expression tree reads loses its column silently, `SELECT  FROM "Invoice" AS t0` when none is read), the operators of `decimal` (a lambda with `o.Total > 100m` fails while it is built, `The binary operator GreaterThan is not defined for the types 'System.Decimal' and 'System.Decimal'`) and the type of an array of a tuple or another generic struct written inside a lambda (`... is missing native code or metadata`). It also lists the warnings that need nothing: anonymous types and object initializers in a lambda, `AsQueryable()` and marker calls built by hand.
+
 ## [0.1.0-preview.0.10.2] - 2026-11-28
 
 ### Fixed
