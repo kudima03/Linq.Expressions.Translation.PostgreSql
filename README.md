@@ -94,13 +94,72 @@ The result is a single string, not a command with a parameter collection. Every 
 
 ## Native AOT and trimming
 
-The package is marked `IsAotCompatible` and builds without trimming or AOT warnings. Translation reads the public properties of the queried element types to find their columns, so `TextValue` is annotated `[RequiresUnreferencedCode]`: in a trimmed or Native AOT application a property that the code never references is removed, and its column silently disappears from `SELECT`. Keep the properties of every mapped type and then acknowledge the `IL2026` warning at the call site, for example:
+The package is marked `IsAotCompatible` and builds without trimming or AOT warnings, and the tests of this repository also run as a Native AOT executable (`Tests/Linq.Expressions.Translation.PostgreSql.AotTests`, the `Native AOT` workflow). A Native AOT application generates no code at run time and keeps only what its compiled code references, while an expression tree refers to types, properties and operators that no compiled code uses. Three things are lost that way, and the application has to keep them itself. They were observed with the .NET 11 SDK; none of them fails the build, and at run time each looks like a failure of something else.
+
+### The columns of a queried type
+
+Translation reads the public properties of the queried element types to find their columns, and reflection sees only the properties the application kept. A property read in some expression tree (`o => o.Total`) is kept; one that only ordinary code uses (`order.Total`), or nothing at all, is not, and its column silently disappears:
 
 ```csharp
-[DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(Order))]
-[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Order properties are preserved.")]
-static string Sql(IQueryable<Order> orders)
+orders.Where(o => o.Id > 1)   // Order has Id, Number and Total
+// SELECT t0."Id" FROM "Order" AS t0 WHERE t0."Id" > 1
+
+invoices                      // no property of Invoice is read in any tree
+// SELECT  FROM "Invoice" AS t0
+```
+
+This is why `TextValue` is annotated `[RequiresUnreferencedCode]` and every call of it warns with `IL2026`. Keep the public properties of every queried type, then acknowledge the warning where `TextValue` is read. One annotation on the type parameter of the application's own root keeps them for every type queried through it:
+
+```csharp
+public sealed class Table<
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T
+> : IQueryable<T>
 {
-    return new PostgreSqlQuery(orders.Expression).TextValue;
+    // ...
+}
+
+[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Every root is a Table<T>, which keeps the properties of T.")]
+static string Sql(IQueryable query)
+{
+    return new PostgreSqlQuery(query.Expression).TextValue;
 }
 ```
+
+Where the root cannot be annotated, name the types one by one: `[DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(Order))]` on the method that reads `TextValue`. Only the queried types need it: the members of a projection (`new { o.Id, o.Total }`, `new Summary(o.Id, o.Total)`) come from the tree.
+
+### The operators of `decimal`
+
+For an arithmetic or comparison operator of `decimal` or `decimal?` in a lambda (`o.Total > 100m`, `o.Total * 2`, `o.Discount + o.Total`), the compiler passes no method to the expression factory, which looks the operator up by its name, and Native AOT has trimmed it. The lambda then fails while it is built, before the translator sees it, and nothing warns at build time:
+
+```
+System.InvalidOperationException: The binary operator GreaterThan is not defined for the types 'System.Decimal' and 'System.Decimal'.
+```
+
+Keep the operators once, on any method the application runs, `Main` for example:
+
+```csharp
+[DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, typeof(decimal))]
+```
+
+A `decimal` constant, conversion, negation or aggregate (`Sum`, `Average`) needs nothing, and neither do the operators of `DateTime`, `DateOnly`, `TimeSpan` and the other types, whose methods the compiler passes.
+
+### An array written inside a lambda
+
+A subtree without a parameter is evaluated before it is translated, by the interpreter of `System.Linq.Expressions`, as Native AOT compiles no expression. For `new[] { ... }` the interpreter creates the array through reflection, and an array of a value type that no compiled code creates, a tuple for example, has no type in the executable:
+
+```csharp
+new[] { 0 }
+    .AsQueryable()
+    .SelectMany(one => new[] { new ValueTuple<long, string>(1, "a") })
+// System.NotSupportedException: 'System.ValueTuple`2[System.Int64,System.String][]' is missing native code or metadata.
+```
+
+Create the array outside the lambda and capture it: compiled code then creates it, the type exists, and the same statement is written. Publishing warns about every array in a lambda (`IL3050` for `Expression.NewArrayInit`), also where nothing is missing: arrays of `int`, `int?`, `string`, `Guid`, `DateOnly` and enums were created by the interpreter as they are, while one of `ValueTuple<long, string>` or `KeyValuePair<int, long>` was not. The rule is the one of Native AOT in general: what a subtree instantiates over a value type has to be instantiated by compiled code somewhere.
+
+### What only warns
+
+These warn when the application is built or published and work as they are, as the translator reads them from the tree and runs none of them:
+
+- A projection into an anonymous type or with an object initializer (`new { o.Id }`, `new Summary { Id = o.Id }`) in a lambda: `IL2026` for `Expression.New` and `Expression.Bind`.
+- `AsQueryable()` over an in-memory sequence: `IL2026` and `IL3050`, as running such a query rebinds it to `Enumerable` methods.
+- A marker call built by hand (`Expression.Call` with `MakeGenericMethod`): `IL2060` and `IL3050`. Written inside a lambda, where the compiler builds the call, a marker does not warn.
