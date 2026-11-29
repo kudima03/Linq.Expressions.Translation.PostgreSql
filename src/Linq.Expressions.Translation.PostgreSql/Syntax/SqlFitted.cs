@@ -8,7 +8,10 @@ namespace Linq.Expressions.Translation.PostgreSql.Syntax;
 // is rounded away from zero, where a decimal rounds it to even.
 // The rounding reads the value twice, for its digits and for the value they round.
 // Named, the value is written once, as the column q of a one-row subquery v that
-// the rounding reads; otherwise it is written twice.
+// the rounding reads; otherwise it is written twice. PostgreSQL pulls a subquery
+// without FROM up into the one around it and puts its expression in the place of
+// every v.q, which plans a value that holds a subquery twice, and a quotient of
+// quotients twice at every level; OFFSET 0 keeps the subquery where it is written.
 internal sealed class SqlFitted(SqlExpression value, bool named)
     : SqlExpression(value.Type)
 {
@@ -30,7 +33,7 @@ internal sealed class SqlFitted(SqlExpression value, bool named)
         _ = writer
             .Append(" FROM (SELECT ")
             .Render(value, SqlMode.Value)
-            .Append(" AS q) AS v)");
+            .Append(" AS q OFFSET 0) AS v)");
     }
 
     private static void Round(SqlWriter writer, Func<SqlWriter> read)

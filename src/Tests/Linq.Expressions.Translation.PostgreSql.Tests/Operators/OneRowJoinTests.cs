@@ -248,7 +248,7 @@ public sealed record OneRowJoinTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT t0."Id", (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / t2."Value" AS q) AS v) AS "Share"
+                SELECT t0."Id", (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / t2."Value" AS q OFFSET 0) AS v) AS "Share"
                 FROM "Order" AS t0
                 CROSS JOIN (
                     SELECT (
