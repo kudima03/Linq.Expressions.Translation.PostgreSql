@@ -22,6 +22,8 @@ internal sealed class SqlFirst(
 
     public override SqlKind TimeKind => value.TimeKind;
 
+    public override bool IsFitted => value.IsFitted;
+
     public override void Render(SqlWriter writer, SqlMode mode)
     {
         _ = writer.Append("(ARRAY_AGG(").Render(value, SqlMode.Value);

@@ -13,6 +13,8 @@ internal sealed class SqlRequired(SqlExpression operand, Type type) : SqlExpress
 
     public override SqlKind TimeKind => Operand.TimeKind;
 
+    public override bool IsFitted => Operand.IsFitted;
+
     public override bool IsCompound(SqlMode mode)
     {
         return Operand.IsCompound(mode);

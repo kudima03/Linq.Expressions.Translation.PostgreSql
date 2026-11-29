@@ -376,7 +376,7 @@ public sealed record GroupingCombinationTests
                 SELECT t0."CustomerId"
                 FROM "Order" AS t0
                 GROUP BY t0."CustomerId"
-                HAVING MAX(t0."Total") > (TRIM_SCALE(ROUND(AVG(ROUND(t0."Total", 30)), 29 - LENGTH(CAST(TRUNC(ABS(AVG(ROUND(t0."Total", 30))) / 0.79228162514264337593543950335) AS text)))) * 2)
+                HAVING MAX(t0."Total") > TRIM_SCALE(ROUND(TRIM_SCALE(ROUND(AVG(ROUND(t0."Total", 30)), 29 - LENGTH(CAST(TRUNC(ABS(AVG(ROUND(t0."Total", 30))) / 0.79228162514264337593543950335) AS text)))) * 2, 29 - LENGTH(CAST(TRUNC(ABS(TRIM_SCALE(ROUND(AVG(ROUND(t0."Total", 30)), 29 - LENGTH(CAST(TRUNC(ABS(AVG(ROUND(t0."Total", 30))) / 0.79228162514264337593543950335) AS text)))) * 2) / 0.79228162514264337593543950335) AS text))))
                 """
             ),
             new PostgreSqlQuery(query).TextValue

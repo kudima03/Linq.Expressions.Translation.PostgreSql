@@ -30,6 +30,9 @@ internal sealed class SqlAggregate(
             )
         );
 
+    // MIN and MAX of fitted decimals are one of them.
+    public override bool IsFitted => argument is { IsFitted: true };
+
     // A window aggregate may aggregate the groups of its SELECT, but PostgreSQL
     // allows no aggregate in its FILTER: the filter then chooses the argument, which
     // is NULL, and skipped, for a row it leaves out.

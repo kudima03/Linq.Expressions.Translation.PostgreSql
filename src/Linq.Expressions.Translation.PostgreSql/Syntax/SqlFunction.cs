@@ -11,6 +11,11 @@ internal sealed class SqlFunction(
 
     public override bool Nullable => nullable;
 
+    // One of the arguments, or the absolute value of one, has its places.
+    public override bool IsFitted =>
+        (Unifying.Contains(name) || name == "ABS")
+        && arguments.Any(argument => argument.IsFitted);
+
     // One of the arguments, or the day of a DateTime, is of the kind it was.
     public override SqlKind TimeKind =>
         Unifying.Contains(name) ? KindOf(arguments)

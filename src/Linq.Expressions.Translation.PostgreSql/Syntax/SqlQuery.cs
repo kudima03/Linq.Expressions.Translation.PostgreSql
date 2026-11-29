@@ -23,5 +23,11 @@ internal abstract class SqlQuery(Shape shape)
         return [.. Shape.Columns().Select(column => column.Value.TimeKind)];
     }
 
+    // Whether each column of the result is a decimal fitted to a System.Decimal.
+    public virtual IReadOnlyList<bool> Fitted()
+    {
+        return [.. Shape.Columns().Select(column => column.Value.IsFitted)];
+    }
+
     public abstract void Render(SqlWriter writer);
 }

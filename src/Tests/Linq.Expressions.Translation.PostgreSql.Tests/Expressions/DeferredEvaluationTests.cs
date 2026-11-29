@@ -97,7 +97,7 @@ public sealed record DeferredEvaluationTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CASE WHEN t0."Id" < 0 THEN (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND((SELECT 1.), 30) / 0 AS q) AS v) + 1 ELSE t0."Total" END
+                SELECT CASE WHEN t0."Id" < 0 THEN (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND((SELECT 1.), 30) / 0 AS q) AS v) + 1 AS q) AS v) ELSE t0."Total" END
                 FROM "Order" AS t0
                 """
             ),

@@ -39,6 +39,15 @@ internal sealed partial class Translator
         );
     }
 
+    // A sum, a difference or a product of a decimal that has the places of one has
+    // more places or digits than a decimal holds, which rounds it and which no
+    // client reads: it is fitted as a quotient is. Of other decimals it is exact.
+    private static bool IsInexact(SqlBinary operation)
+    {
+        return operation.Symbol is "+" or "-" or "*"
+            && (operation.Left.IsFitted || operation.Right.IsFitted);
+    }
+
     private static SqlFunction Padded(SqlExpression value)
     {
         return new SqlFunction(

@@ -7,6 +7,8 @@ internal sealed class SqlUnary(string symbol, SqlExpression operand, Type type)
 
     public override bool Nullable => operand.Nullable;
 
+    public override bool IsFitted => operand.IsFitted;
+
     public string Symbol { get; } = symbol;
 
     public bool IsNegation => Symbol == "NOT ";

@@ -14,6 +14,8 @@ internal sealed class SqlFitted(SqlExpression value, bool named)
 {
     public override IEnumerable<SqlExpression> Operands => [value];
 
+    public override bool IsFitted => true;
+
     public override bool Nullable => value.Nullable;
 
     public override void Render(SqlWriter writer, SqlMode mode)

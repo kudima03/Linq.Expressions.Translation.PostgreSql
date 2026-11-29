@@ -377,6 +377,7 @@ internal sealed partial class Translator
                 ? Remainder(left, right, binary.Type)
             : binary.NodeType == ExpressionType.Divide && IsDecimal(binary.Type)
                 ? Quotient(left, right, binary.Type)
+            : IsInexact(operation) ? Fitted(operation)
             : Comparisons.ContainsKey(binary.NodeType) ? Ordered(operation)
             : operation;
     }
