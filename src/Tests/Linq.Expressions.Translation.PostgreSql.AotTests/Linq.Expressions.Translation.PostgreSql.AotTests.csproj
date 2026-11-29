@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <PublishAot>true</PublishAot>
+    <Tests>..\Linq.Expressions.Translation.PostgreSql.Tests</Tests>
+    <!-- IL2026: TextValue reads the columns of the element types, which are kept
+         below. IL2060, IL2070, IL2072, IL3050: the tests and the runner reflect over
+         this assembly, which is kept as a whole, and the tests build trees by hand.
+         IL2104: xunit is not annotated for trimming. -->
+    <NoWarn>$(NoWarn);CA1304;CA1307;CA1309;CA1310;CA1311;CA1847;CA1862;CA1865;CA1866;CA2249;IL2026;IL2060;IL2070;IL2072;IL2104;IL3050</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Keeps the public properties of the queried types, which are their columns,
+         and the tests the runner finds by reflection. -->
+    <TrimmerRootAssembly Include="$(AssemblyName)" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- MarkerTests calls the markers through MakeGenericMethod, of which a Native
+         AOT executable has no code. -->
+    <Compile
+      Include="$(Tests)\**\*.cs"
+      Exclude="$(Tests)\bin\**;$(Tests)\obj\**;$(Tests)\Markers\MarkerTests.cs"
+      LinkBase="Tests"
+    />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="pgsqlparser" Version="2.1.0" />
+    <PackageReference Include="xunit.assert" Version="2.9.3" />
+    <PackageReference Include="xunit.extensibility.core" Version="2.9.3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Linq.Expressions.Translation.PostgreSql\Linq.Expressions.Translation.PostgreSql.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="System.Linq.Expressions" />
+    <Using Include="Linq.Expressions.Translation.PostgreSql.Tests.Infrastructure" />
+    <Using
+      Include="Linq.Expressions.Translation.PostgreSql.Tests.Infrastructure.Tables"
+      Static="true"
+    />
+    <Using Include="Linq.Expressions.Translation.PostgreSql.Tests.Model" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>
