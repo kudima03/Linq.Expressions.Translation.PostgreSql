@@ -19,7 +19,7 @@ public sealed record DeferredEvaluationTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CASE WHEN t0."Id" < 0 THEN TRIM_SCALE(ROUND(ROUND((SELECT 1.), 30) / 0, 29 - LENGTH(CAST(TRUNC(ABS(ROUND((SELECT 1.), 30) / 0) / 0.79228162514264337593543950335) AS text)))) ELSE t0."Total" END
+                SELECT CASE WHEN t0."Id" < 0 THEN (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND((SELECT 1.), 30) / 0 AS q) AS v) ELSE t0."Total" END
                 FROM "Order" AS t0
                 """
             ),
@@ -38,7 +38,7 @@ public sealed record DeferredEvaluationTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT COALESCE(t0."Discount", TRIM_SCALE(ROUND(ROUND((SELECT 1.), 30) / 0, 29 - LENGTH(CAST(TRUNC(ABS(ROUND((SELECT 1.), 30) / 0) / 0.79228162514264337593543950335) AS text)))))
+                SELECT COALESCE(t0."Discount", (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND((SELECT 1.), 30) / 0 AS q) AS v))
                 FROM "Order" AS t0
                 """
             ),
@@ -97,7 +97,7 @@ public sealed record DeferredEvaluationTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CASE WHEN t0."Id" < 0 THEN TRIM_SCALE(ROUND(ROUND((SELECT 1.), 30) / 0, 29 - LENGTH(CAST(TRUNC(ABS(ROUND((SELECT 1.), 30) / 0) / 0.79228162514264337593543950335) AS text)))) + 1 ELSE t0."Total" END
+                SELECT CASE WHEN t0."Id" < 0 THEN (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND((SELECT 1.), 30) / 0 AS q) AS v) + 1 ELSE t0."Total" END
                 FROM "Order" AS t0
                 """
             ),
@@ -119,7 +119,7 @@ public sealed record DeferredEvaluationTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CASE WHEN t0."Id" < 0 THEN TRIM_SCALE(ROUND(ROUND((SELECT 1.), 30) / 0, 29 - LENGTH(CAST(TRUNC(ABS(ROUND((SELECT 1.), 30) / 0) / 0.79228162514264337593543950335) AS text)))) ELSE t0."Total" END
+                SELECT CASE WHEN t0."Id" < 0 THEN (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND((SELECT 1.), 30) / 0 AS q) AS v) ELSE t0."Total" END
                 FROM "Order" AS t0
                 """
             ),

@@ -506,7 +506,7 @@ internal sealed partial class Translator
         // would round each of them first. The mean of decimals has their places.
         return Integral.Contains(ScalarTypes.Underlying(value.Type))
                 ? new SqlCast(Mean(value), "double precision", type)
-            : IsDecimal(value.Type) ? Fitted(Mean(Padded(value)))
+            : IsDecimal(value.Type) ? new SqlFitted(Mean(Padded(value)), false)
             : Mean(value);
     }
 

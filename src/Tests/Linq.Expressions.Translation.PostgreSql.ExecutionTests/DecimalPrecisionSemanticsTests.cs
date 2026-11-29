@@ -240,6 +240,105 @@ public sealed class DecimalPrecisionSemanticsTests(Database database)
         database.AssertSameRows(rows.AsQueryable().Where(r => r.X / r.Y == Third));
     }
 
+    // #158: a quotient of a quotient, the inner one named in a subquery and written
+    // once: 1 / 3 / 3 is 0.1111111111111111111111111111 in .NET.
+    [Fact]
+    public void DividesAQuotientTo28Digits()
+    {
+        (decimal X, decimal Y)[] rows = [(1m, 3m), (2m, 7m), (5m, 7m), (16m, 3m)];
+
+        database.AssertSameRows(
+            rows.AsQueryable()
+                .Select(r => new
+                {
+                    r.X,
+                    r.Y,
+                    Ninth = r.X / r.Y / r.Y == 0.1111111111111111111111111111m,
+                    Whole = r.X / (r.X / r.Y) == r.Y,
+                    Deep = r.X
+                        / r.Y
+                        / r.Y
+                        / r.Y
+                        / r.Y
+                        / r.Y
+                        / r.Y
+                        / r.Y
+                        / r.Y
+                        / r.Y
+                        / r.Y,
+                })
+        );
+    }
+
+    // #158: a quotient named in a subquery wherever a value of the row is read: a
+    // filter, a sort, the keys of a join and of a group, a distinct value, the step
+    // of a recursion.
+    [Fact]
+    public void ReadsAQuotientWhereverAValueOfTheRowIs()
+    {
+        (decimal X, decimal Y)[] rows = [(1m, 3m), (2m, 7m), (5m, 7m), (16m, 3m)];
+        IQueryable<(decimal X, decimal Y)> source = rows.AsQueryable();
+
+        database.AssertSameRows(source.Where(r => r.X / r.Y / r.Y > 0.1m));
+        database.AssertSameSequence(
+            source.OrderBy(r => r.X / r.Y / r.Y).Select(r => r.X)
+        );
+        database.AssertSameRows(
+            source.Join(source, a => a.X / a.Y, b => b.X / b.Y, (a, b) => a.X + b.X)
+        );
+        database.AssertSameRows(source.Select(r => r.X / r.Y / 2m).Distinct());
+        database.AssertSameRows(
+            source
+                .GroupBy(r => r.Y / 3m)
+                .Select(g => new
+                {
+                    g.Key,
+                    Count = g.Count(),
+                    Sixth = g.Key / 2m,
+                })
+        );
+        database.AssertSameRows(
+            Trees.WithRecursive(
+                source.Select(r => r.X),
+                level => level.Where(x => x > 1m).Select(x => x / 3m),
+                20
+            )
+        );
+    }
+
+    // #158: a key of GROUP BY that is an expression is not found in a subquery
+    // (subquery uses ungrouped column from outer query), nor is an aggregate without
+    // a column or a window function, which a subquery takes for its own: a quotient
+    // of them is written twice.
+    [Fact]
+    public void DividesWhatASelectComputesOfItsRows()
+    {
+        (decimal X, decimal Y)[] rows = [(1m, 3m), (2m, 7m), (5m, 7m), (16m, 3m)];
+        IQueryable<(decimal X, decimal Y)> source = rows.AsQueryable();
+
+        database.AssertSameRows(source.GroupBy(r => r.X + r.Y).Select(g => g.Key / 3m));
+        database.AssertSameRows(
+            source.GroupBy(r => r.X + r.Y).Select(g => g.Key).Where(k => k / 3m > 4m)
+        );
+        database.AssertSameSequence(
+            source.GroupBy(r => r.X + r.Y).Select(g => g.Key).OrderBy(k => k / 3m)
+        );
+        database.AssertSameRows(
+            source
+                .GroupBy(r => r.Y)
+                .Select(g => new
+                {
+                    g.Key,
+                    Third = g.Key / 3m,
+                    Mean = g.Sum(r => r.X) / g.Count() / 2m,
+                    Share = g.Sum(r => r.X / g.Key),
+                })
+        );
+        database.AssertSameRows(
+            source.Select(r => new { r.X, Share = r.X / source.Sum(p => p.X) / 2m })
+        );
+    }
+
     // .NET rounds 0.111111111111111 squared to 28 places; numeric keeps all 30, which
     // is not that value (and cannot be read as a decimal). A product of fewer places
     // is the same in both.

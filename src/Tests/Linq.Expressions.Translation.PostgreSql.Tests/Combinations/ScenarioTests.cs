@@ -388,11 +388,11 @@ public sealed record ScenarioTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CAST(TRUNC(TRIM_SCALE(ROUND(ROUND(t0."Total", 30) / 100, 29 - LENGTH(CAST(TRUNC(ABS(ROUND(t0."Total", 30) / 100) / 0.79228162514264337593543950335) AS text))))) AS integer) AS "Bucket",
+                SELECT CAST(TRUNC((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 100 AS q) AS v)) AS integer) AS "Bucket",
                 CAST(COUNT(*) AS integer) AS "Count"
                 FROM "Order" AS t0
-                GROUP BY CAST(TRUNC(TRIM_SCALE(ROUND(ROUND(t0."Total", 30) / 100, 29 - LENGTH(CAST(TRUNC(ABS(ROUND(t0."Total", 30) / 100) / 0.79228162514264337593543950335) AS text))))) AS integer)
-                ORDER BY CAST(TRUNC(TRIM_SCALE(ROUND(ROUND(t0."Total", 30) / 100, 29 - LENGTH(CAST(TRUNC(ABS(ROUND(t0."Total", 30) / 100) / 0.79228162514264337593543950335) AS text))))) AS integer)
+                GROUP BY CAST(TRUNC((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 100 AS q) AS v)) AS integer)
+                ORDER BY CAST(TRUNC((SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 100 AS q) AS v)) AS integer)
                 """
             ),
             new PostgreSqlQuery(query).TextValue

@@ -171,7 +171,7 @@ public sealed record CheckedArithmeticSemanticsTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT TRIM_SCALE(ROUND(ROUND(t0."Total", 30) / 2, 29 - LENGTH(CAST(TRUNC(ABS(ROUND(t0."Total", 30) / 2) / 0.79228162514264337593543950335) AS text))))
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT ROUND(t0."Total", 30) / 2 AS q) AS v)
                 FROM "Order" AS t0
                 """
             ),
