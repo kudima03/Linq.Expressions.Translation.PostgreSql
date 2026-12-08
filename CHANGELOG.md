@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-preview.0.11.2] - 2026-12-08
+
 ### Added
 
 - `IndexOf(string, StringComparison.Ordinal)` and `LastIndexOf(string, StringComparison.Ordinal)` are translated: the ordinal search is exactly what `STRPOS` computes. Any other comparison is rejected as before.
