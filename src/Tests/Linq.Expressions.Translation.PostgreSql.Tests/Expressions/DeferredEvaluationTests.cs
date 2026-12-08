@@ -5,7 +5,8 @@ namespace Linq.Expressions.Translation.PostgreSql.Tests.Expressions;
 // A captured computation that throws is left to the database where it may not be
 // reached: the branch of a conditional or the right operand of ??, && and ||. One
 // of its constants is a scalar subquery, so that the planner does not compute it
-// before any row is read.
+// before any row is read, and the operand of && and || is a branch of a CASE, as
+// PostgreSQL promises no order for AND and OR.
 public sealed record DeferredEvaluationTests
 {
     [Fact]
@@ -57,7 +58,7 @@ public sealed record DeferredEvaluationTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (t0."Id" < 0) AND (((SELECT 1) / 0) > 0)
+                SELECT CASE WHEN t0."Id" < 0 THEN ((SELECT 1) / 0) > 0 ELSE FALSE END
                 FROM "Order" AS t0
                 """
             ),
@@ -76,7 +77,7 @@ public sealed record DeferredEvaluationTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (t0."Id" > 0) OR (((SELECT 1) / 0) > 0)
+                SELECT CASE WHEN t0."Id" > 0 THEN TRUE ELSE ((SELECT 1) / 0) > 0 END
                 FROM "Order" AS t0
                 """
             ),

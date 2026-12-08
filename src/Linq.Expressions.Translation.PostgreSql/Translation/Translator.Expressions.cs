@@ -343,6 +343,13 @@ internal sealed partial class Translator
                 arguments[^1].Nullable
             );
         }
+        if (
+            binary.NodeType is ExpressionType.AndAlso or ExpressionType.OrElse
+            && DeferredConstant.IsIn(binary.Right)
+        )
+        {
+            return Guarded(binary);
+        }
         if (binary.NodeType == ExpressionType.Add && binary.Type == typeof(string))
         {
             return Concatenation(binary);
@@ -380,6 +387,24 @@ internal sealed partial class Translator
             : IsInexact(operation) ? Fitted(operation)
             : Comparisons.ContainsKey(binary.NodeType) ? Ordered(operation)
             : operation;
+    }
+
+    // The right operand of && or || that failed to evaluate is left to the database,
+    // to fail there when a row reaches it. AND and OR promise no order: PostgreSQL
+    // reads the conjuncts of a WHERE, of a HAVING and of a join apart, those of
+    // NOT (a OR b) too, and one that reads no column of its query before any row.
+    // CASE is what it evaluates in order, the test before the branch it takes.
+    private SqlCase Guarded(BinaryExpression binary)
+    {
+        SqlExpression left = Sql(binary.Left);
+        SqlExpression right = Sql(binary.Right);
+        return binary.NodeType == ExpressionType.AndAlso
+            ? new SqlCase(
+                [new SqlWhen(left, right)],
+                new SqlConstant(false, typeof(bool)),
+                binary.Type
+            )
+            : new SqlCase([new SqlWhen(left, True)], right, binary.Type);
     }
 
     private static (string Symbol, SqlBinaryKind Kind) Operator(BinaryExpression binary)
