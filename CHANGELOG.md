@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `IndexOf(string, StringComparison.Ordinal)` and `LastIndexOf(string, StringComparison.Ordinal)` are translated: the ordinal search is exactly what `STRPOS` computes. Any other comparison is rejected as before.
+
+### Changed
+
+- The README says what the translation takes for granted: `IndexOf(string)`, `LastIndexOf(string)`, `StartsWith(string)` and `EndsWith(string)` compare code points, where .NET searches by the current culture without a `StringComparison`; `DateTime.Now` and `Today` are the time in the session's time zone, which stands for the local time zone of the client, read back with the kind `Unspecified`; and a `DateTime` compares with a `DateTimeOffset` through that zone.
+- `Parse` of a number or a Boolean writes `CAST(REGEXP_REPLACE(text, '^(?!\s*[+-]?[0-9]+\s*$)', '?') AS bigint)` instead of `CAST(text AS bigint)`, `DateOnly.Parse` and `DateTime.Parse` choose their pattern with a `CASE`, the totals of a `TimeSpan` are `CAST(EXTRACT(EPOCH FROM d) * 10000000 AS double precision) / <ticks of the unit>`, and `TimeSpan.FromTicks` and `AddTicks` of a computed count are whole hours plus microseconds; see the fixes below.
+
+### Fixed
+
+- The arithmetic of `uint` and `ulong` wraps around as C# does. A `uint` is a `bigint` and a `ulong` a `numeric(20)`, and `u - 1`, `u + 1`, `u * 2`, `~u` and `u << 1` were written on the column as it is: `-1` for `0u - 1` (which no client reads as a `uint`, and `Where(x => x.Unsigned - 1 > 5)` missed the row), `4294967296` for `uint.MaxValue + 1`, a negative `~u`, a 33rd bit. They are taken back into the bits of the type (`(u - 1) & 4294967295`, `4294967295 - u`, `MOD(h + 1, 18446744073709551616)`), and in a `checked` context fail on the server where C# throws `OverflowException`.
+- `x.Huge / 2` of a `ulong` is `DIV(h, 2)`: it was `numeric / 2`, which kept the fraction (`3.5` for `7`, read as `4`).
+- `&`, `|`, `^`, `~`, `>>` and `<<` of a `ulong` are computed, on the `bigint` of the same bits or with `DIV`: they were written for the `numeric` column, which has none of them (`operator does not exist: numeric & integer`). The count of a `ulong` shift is masked with 63, not with 31.
+- `Math.Min` of floating-point numbers is NaN when one of them is (`-GREATEST(-a, -b)`; `LEAST` ignored the NaN), and `Math.Max` and `Math.Min` take `0` for greater than `-0` (`GREATEST` and `LEAST` returned the first of the two).
+- `Math.Clamp` between inverted bounds fails on the server, as .NET throws `ArgumentException`: `LEAST(GREATEST(value, min), max)` returned `max`. A floating-point `Clamp` keeps a NaN and is not confined by a NaN bound.
+- `Equals` of values of two types (`x.Big.Equals((object)x.Number)`, `object.Equals(x.Big, x.Number)`, `object.Equals(x.Number, x.Flag)`) is false, and true for two nulls: it was `=`, true for equal numbers of two types, or failed (`operator does not exist: integer = boolean`).
+- A `Guid.NewGuid()` of a projection read by a later operator is created once: the projection becomes a derived table. It was copied into its readers, so that `x.Item2 == x.Item2` was `GEN_RANDOM_UUID() = GEN_RANDOM_UUID()`, false for every row.
+- `(decimal)x` of a `double` or a `float` under .NET 11 is the decimal nearest to the exact value, as the runtime converts it (`0.1000000000000000055511151231` for `0.1`); it was `CAST(x AS numeric)`, the 15 significant digits earlier runtimes give. NaN and the infinities fail the statement there, as they throw.
+- `Trim`, `TrimStart` and `TrimEnd` of a null array of characters remove white space, and `Replace` by null (a constant or a nullable value) removes the text: they were `BTRIM(text, NULL)` and `REPLACE(text, 'a', NULL)`, NULL.
+- `Encoding.UTF8.GetBytes(text).Length`, and the `Length` of any `byte[]`, is `OCTET_LENGTH(...)`: it was `CARDINALITY(...)`, which takes no `bytea`.
+- A malformed format of `string.Format` (`"{0}}"`, `"}{0}"`, `"{1}"` with one argument, `"{0"`) throws the `FormatException` .NET throws: the first two were translated, the others threw `ArgumentOutOfRangeException`.
+- `Parse` of a number or a Boolean fails on the spellings only PostgreSQL reads (`0x1A`, `0b11`, `0o17`, `1_000`, `1e3` as a `decimal`, `inf`, `t`, `yes`, `on`, `1`), as .NET throws `FormatException`, and `DateOnly.Parse` and `DateTime.Parse` read a date that starts with its year, as ISO 8601 writes it (`2024-02-29`, `2024-02-29T10:30:00`), which failed.
+- A `TimeSpan` divided by a `TimeSpan` is the quotient of their ticks: it was `interval / interval`, an operator PostgreSQL does not have.
+- `TotalDays`, `TotalHours`, `TotalMinutes`, `TotalSeconds` and `TotalMilliseconds` divide the ticks as double precision numbers, as .NET does: divided in `numeric` and converted once, `TotalMinutes` differed in the last digit.
+- `TimeSpan.FromTicks` and `AddTicks` of a computed count are exact for any count: `(ticks / 10) * INTERVAL '1 microsecond'` is a product with a double precision, inexact above 2^53 microseconds, and the durations of `long.MaxValue` and `long.MinValue` ticks came back with the opposite sign.
+- The parts of a `DateTimeOffset` computed from a constant or from `DateTimeOffset.UtcNow` (`shifted.AddHours(x.Small).Hour`) are read at the offset of the constant, `... AT TIME ZONE INTERVAL '+05:00'`: they were read in the session's time zone.
+
 ## [0.1.0-preview.0.11.1] - 2026-12-08
 
 ### Fixed
