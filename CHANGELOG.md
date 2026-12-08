@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-preview.0.11.1] - 2026-12-08
+
 ### Fixed
 
 - An aggregate over the rows a projection reads is a window aggregate only in the projection itself. Written in a lambda of a subquery, of an aggregate of a group, of the group of a `GroupJoin` or of another aggregate of the same rows, or in a separator of `string.Join`, it was a window function where PostgreSQL allows none, and the statement failed (`window functions are not allowed in WHERE`, `aggregate function calls cannot contain window function calls`), or one over the rows of the subquery, a wrong value without an error: `orders.Select(o => customers.Select(c => c.Id).MinBy(id => Math.Abs(id - orders.Count())))` counted the customers. It is now a scalar subquery there: `orders.Select(o => customers.Count(c => c.Id > orders.Count()))`, `orders.Select(o => orders.Count(x => x.Id > orders.Count() / 2))` (`COUNT(*) FILTER (WHERE t0."Id" > ((SELECT CAST(COUNT(*) AS integer) FROM "Order" AS t1) / 2)) OVER ()`), `g.Sum(x => orders.GroupBy(o => o.CustomerId).Count())`, also in the selector of `PostgreSqlWindows.Over`.
