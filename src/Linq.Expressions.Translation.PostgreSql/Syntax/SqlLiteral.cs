@@ -230,10 +230,50 @@ internal static class SqlLiteral
     }
 
     // ARRAY[] has no element type; the empty array literal is cast by its context.
+    // An array of PostgreSQL has its dimensions, each of one length: an array of
+    // arrays is one of two dimensions, whose rows have to be of one length, and so
+    // is an array of two dimensions, row by row. One of no element in a dimension
+    // holds nothing.
     private static string Items(Array items)
     {
-        return items.Length == 0
-            ? "'{}'"
-            : "ARRAY[" + string.Join(", ", items.Cast<object?>().Select(Render)) + "]";
+        return Extents(items).Contains(0) ? "'{}'" : Dimension(items, []);
+    }
+
+    private static string Dimension(Array items, int[] indices)
+    {
+        return "ARRAY["
+            + string.Join(
+                ", ",
+                Enumerable
+                    .Range(0, items.GetLength(indices.Length))
+                    .Select(index => (int[])[.. indices, index])
+                    .Select(position =>
+                        position.Length == items.Rank
+                            ? Render(items.GetValue(position))
+                            : Dimension(items, position)
+                    )
+            )
+            + "]";
+    }
+
+    // The lengths of an array in its dimensions, then in those of its elements when
+    // they are arrays; a byte[] is a value, not an array.
+    private static int[] Extents(Array items)
+    {
+        int[] own = [.. Enumerable.Range(0, items.Rank).Select(items.GetLength)];
+        Type element = items.GetType().GetElementType()!;
+        if (!element.IsArray || element == typeof(byte[]) || items.Length == 0)
+        {
+            return own;
+        }
+        List<int[]?> rows =
+        [
+            .. items.Cast<Array?>().Select(row => row is null ? null : Extents(row)),
+        ];
+        return rows.All(row => row is not null && row.SequenceEqual(rows[0]!))
+            ? [.. own, .. rows[0]!]
+            : throw new NotSupportedException(
+                "An array of arrays that are not all of one length, or of a null one, has no PostgreSQL equivalent: the rows of a PostgreSQL array are of one length."
+            );
     }
 }

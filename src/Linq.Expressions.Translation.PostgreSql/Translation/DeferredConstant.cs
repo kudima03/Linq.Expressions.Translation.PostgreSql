@@ -13,8 +13,28 @@ internal sealed class DeferredConstant(ConstantExpression constant) : Expression
 
     public override Type Type => Operand.Type;
 
+    // Whether an operation holds an operand that failed to evaluate, also in a
+    // lambda of a query below it.
+    public static bool IsIn(Expression operation)
+    {
+        Finder finder = new();
+        _ = finder.Visit(operation);
+        return finder.Found;
+    }
+
     protected override Expression VisitChildren(ExpressionVisitor visitor)
     {
         return this;
+    }
+
+    private sealed class Finder : ExpressionVisitor
+    {
+        public bool Found { get; private set; }
+
+        protected override Expression VisitExtension(Expression node)
+        {
+            Found |= node is DeferredConstant;
+            return base.VisitExtension(node);
+        }
     }
 }
