@@ -47,9 +47,11 @@ internal sealed partial class Translator
             : new SelectQuery(null, new ScalarShape(result));
     }
 
+    // A subquery is a query of its own: an aggregate in a lambda of its operator is
+    // no window of the SELECT whose projection the subquery stands in.
     private SqlExpression Subquery(MethodCallExpression call)
     {
-        return Window(call) ?? Valued(Terminal(call), call);
+        return Window(call) ?? Valued(Plain(() => Terminal(call)), call);
     }
 
     // In a value position, an ...OrDefault of a non-nullable value falls back to its

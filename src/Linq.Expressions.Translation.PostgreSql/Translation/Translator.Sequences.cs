@@ -309,7 +309,9 @@ internal sealed partial class Translator
     }
 
     // string.Join(separator, values): a null separator or value is the empty string.
-    // Values of another type are formatted differently by PostgreSQL.
+    // Values of another type are formatted differently by PostgreSQL. The separator
+    // may stand in STRING_AGG, an aggregate, where PostgreSQL allows no window
+    // function: it is bound apart from the SELECT, an aggregate of its rows a subquery.
     private SqlExpression Separated(MethodCallExpression call)
     {
         Type values = call.Method.GetParameters()[1].ParameterType;
@@ -319,7 +321,7 @@ internal sealed partial class Translator
                 "string.Join is translated for string values only: PostgreSQL formats other values differently from .NET."
             );
         }
-        SqlExpression separator = Separator(call.Arguments[0]);
+        SqlExpression separator = Plain(() => Separator(call.Arguments[0]));
         Expression argument = call.Arguments[1];
         return IsQueried(argument) ? Aggregated(Query(argument), separator)
             : argument is NewArrayExpression or ConstantExpression { Value: not null }
