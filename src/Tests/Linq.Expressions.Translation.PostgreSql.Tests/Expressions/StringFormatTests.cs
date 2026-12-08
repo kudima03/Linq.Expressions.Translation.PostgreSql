@@ -267,4 +267,26 @@ public sealed record StringFormatTests
         );
         Assert.Contains("Format", exception.Message, StringComparison.Ordinal);
     }
+
+    // A format .NET cannot read, or an item without its argument, throws its
+    // FormatException out of the translation as it does out of string.Format.
+#pragma warning disable IDE0043 // the malformed formats are the subject
+    public static TheoryData<Expression<Func<Order, string>>> Malformed =>
+        [
+            o => string.Format("{0}}", o.Quantity),
+            o => string.Format("}{0}", o.Quantity),
+            o => string.Format("{1}", o.Quantity),
+            o => string.Format("{0", o.Quantity),
+            o => string.Format("{0} {2}", o.Quantity, o.Number),
+        ];
+#pragma warning restore IDE0043
+
+    [Theory]
+    [MemberData(nameof(Malformed))]
+    public void ThrowsOnMalformedFormat(Expression<Func<Order, string>> selector)
+    {
+        Expression query = Orders.Select(selector).Expression;
+
+        _ = Assert.Throws<FormatException>(() => new PostgreSqlQuery(query).TextValue);
+    }
 }

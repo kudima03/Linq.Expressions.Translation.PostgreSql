@@ -423,6 +423,48 @@ public static class Seed
         },
     ];
 
+    // Unsigned integers at their bounds, around the sign bits of an int and of a
+    // long, and shift counts up to the last bit of a ulong.
+    public static IReadOnlyList<Counter> Counters { get; } =
+    [
+        new() { Id = 1, Shift = 1 },
+        new()
+        {
+            Id = 2,
+            Hits = uint.MaxValue,
+            Bytes = ulong.MaxValue,
+            Limit = 7,
+            Quota = 7,
+            Shift = 40,
+        },
+        new()
+        {
+            Id = 3,
+            Hits = 7,
+            Bytes = 7,
+            Limit = uint.MaxValue,
+            Quota = ulong.MaxValue,
+            Shift = 63,
+        },
+        new()
+        {
+            Id = 4,
+            Hits = 2_147_483_648,
+            Bytes = 9_223_372_036_854_775_808,
+            Limit = 0,
+            Quota = 0,
+        },
+        new()
+        {
+            Id = 5,
+            Hits = 123_456_789,
+            Bytes = 12_345_678_901_234_567_890,
+            Limit = 100,
+            Quota = 1_099_511_627_776,
+            Shift = 33,
+        },
+    ];
+
     // Each table with its rows, in the order the tables are created.
     public static IReadOnlyList<TableDefinition> Tables { get; } =
     [
@@ -432,6 +474,7 @@ public static class Seed
         new(typeof(OrderEvent), OrderEvents),
         new(typeof(Attachment), Attachments),
         new(typeof(Edge), Edges),
+        new(typeof(Counter), Counters),
     ];
 
     public static bool IsTable(Type type)

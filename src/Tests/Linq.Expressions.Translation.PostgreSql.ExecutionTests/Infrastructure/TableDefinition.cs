@@ -6,7 +6,8 @@ namespace Linq.Expressions.Translation.PostgreSql.ExecutionTests.Infrastructure;
 
 // A table as the translator names it: [Table] (with its schema) or the type name,
 // [Column] or the property name, [NotMapped] properties left out, and NOT NULL unless
-// the property is nullable in the CLR.
+// the property is nullable in the CLR. An unsigned integer is the wider type that
+// holds it: a uint a bigint, a ulong a numeric(20).
 public sealed class TableDefinition
 {
     private static readonly Dictionary<Type, string> Types = new()
@@ -15,6 +16,8 @@ public sealed class TableDefinition
         [typeof(short)] = "smallint",
         [typeof(int)] = "integer",
         [typeof(long)] = "bigint",
+        [typeof(uint)] = "bigint",
+        [typeof(ulong)] = "numeric(20)",
         [typeof(float)] = "real",
         [typeof(double)] = "double precision",
         [typeof(decimal)] = "numeric",
@@ -73,8 +76,9 @@ public sealed class TableDefinition
         + string.Join(", ", Columns.Select((_, index) => $"${index + 1}"))
         + ")";
 
-    // The values of a row as Npgsql writes them: enums as their numbers, and
-    // timestamptz values as UTC instants, the only offset Npgsql accepts.
+    // The values of a row as Npgsql writes them: enums as their numbers, unsigned
+    // integers as the wider numbers of their columns, and timestamptz values as UTC
+    // instants, the only offset Npgsql accepts.
     public IEnumerable<object> Values(object row)
     {
         foreach (PropertyInfo column in Columns)
@@ -87,6 +91,8 @@ public sealed class TableDefinition
                     Enum.GetUnderlyingType(member.GetType()),
                     System.Globalization.CultureInfo.InvariantCulture
                 ),
+                uint number => (long)number,
+                ulong number => (decimal)number,
                 DateTimeOffset moment => moment.ToUniversalTime(),
                 object value => value,
             };

@@ -594,7 +594,10 @@ internal sealed partial class Translator
     private static bool IsBlocked(SelectQuery query, Barrier barriers)
     {
         return ((barriers & Barrier.Paging) != 0 && query.IsPaged)
-            || ((barriers & Barrier.Distinct) != 0 && query.Distinct)
+            || (
+                (barriers & Barrier.Distinct) != 0
+                && (query.Distinct || Creates(query.Shape))
+            )
             || ((barriers & Barrier.Grouping) != 0 && query.GroupBy is not null)
             || ((barriers & Barrier.Bound) != 0 && query.Bound is not null)
             || ((barriers & Barrier.Window) != 0 && query.Windowed)
@@ -611,6 +614,23 @@ internal sealed partial class Translator
                 && barriers != Barrier.None
                 && (barriers & (Barrier.Projection | Barrier.Bound)) == 0
             );
+    }
+
+    // Whether the projection creates a value for every row, a Guid.NewGuid(): an
+    // operator that reads the values of the rows, which are those a DISTINCT keeps
+    // it from as well, reads them from a derived table, as the function written
+    // again where the value is read would create another one. PostgreSQL does not
+    // pull up a derived table that selects a volatile function.
+    private static bool Creates(Shape shape)
+    {
+        return shape switch
+        {
+            ScalarShape scalar => scalar.Value.Any(value => value.IsVolatile),
+            ObjectShape composite => composite.Members.Any(member =>
+                Creates(member.Shape)
+            ),
+            _ => false,
+        };
     }
 
     private SelectQuery Wrap(SqlQuery inner, bool ordered = true)
@@ -636,7 +656,8 @@ internal sealed partial class Translator
                         value.Type,
                         nullability[index],
                         kinds[index],
-                        fitted[index++]
+                        fitted[index++],
+                        inner is SelectQuery ? value.Offset : null
                     ),
                 null
             )

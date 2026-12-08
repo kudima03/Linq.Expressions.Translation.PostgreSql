@@ -364,7 +364,7 @@ public sealed record StringTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT REPLACE(t0."Number", '-', t0."Note")
+                SELECT REPLACE(t0."Number", '-', COALESCE(t0."Note", ''))
                 FROM "Order" AS t0
                 """
             ),

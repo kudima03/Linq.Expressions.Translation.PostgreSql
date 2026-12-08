@@ -16,6 +16,14 @@ internal abstract class SqlExpression(Type type)
     // difference or a product of it may have more, and is fitted again.
     public virtual bool IsFitted => false;
 
+    // Whether the value is another one every time it is computed: written twice,
+    // it would be two values.
+    public virtual bool IsVolatile => false;
+
+    // The offset of a DateTimeOffset that is known: that of the constant it is, or
+    // is computed from. An instant of a column has none.
+    public virtual TimeSpan? Offset => null;
+
     // Whether the value, or anything it is computed from, is of a kind.
     public bool Any(Func<SqlExpression, bool> kind)
     {

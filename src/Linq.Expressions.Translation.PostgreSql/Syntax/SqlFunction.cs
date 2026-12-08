@@ -22,6 +22,9 @@ internal sealed class SqlFunction(
         : name == "DATE_TRUNC" ? KindOf([arguments[^1]])
         : SqlKind.Unspecified;
 
+    // A uuid of its own at every call.
+    public override bool IsVolatile => name == "GEN_RANDOM_UUID";
+
     public SqlFunction(string name, IReadOnlyList<SqlExpression> arguments, Type type)
         : this(name, arguments, type, System.Nullable.GetUnderlyingType(type) is not null)
     { }

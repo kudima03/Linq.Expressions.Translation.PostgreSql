@@ -5,6 +5,8 @@ public static class Tables
     public static IQueryable<Attachment> Attachments =>
         new CapturingQueryable<Attachment>();
 
+    public static IQueryable<Counter> Counters => new CapturingQueryable<Counter>();
+
     public static IQueryable<Customer> Customers => new CapturingQueryable<Customer>();
 
     public static IQueryable<Employee> Employees => new CapturingQueryable<Employee>();

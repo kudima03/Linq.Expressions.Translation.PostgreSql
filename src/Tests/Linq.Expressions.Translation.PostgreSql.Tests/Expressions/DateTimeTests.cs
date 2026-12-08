@@ -1548,7 +1548,7 @@ public sealed record DateTimeTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CAST(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - t0."CreatedAt")) / 86400 AS double precision) AS "Days", CAST(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - t0."CreatedAt")) / 3600 AS double precision) AS "Hours", CAST(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - t0."CreatedAt")) / 60 AS double precision) AS "Minutes", CAST(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - t0."CreatedAt")) AS double precision) AS "Seconds", CAST(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - t0."CreatedAt")) * 1000 AS double precision) AS "Milliseconds", CAST(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - t0."CreatedAt")) * 10000000 AS bigint) AS "TickCount"
+                SELECT CAST(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - t0."CreatedAt")) * 10000000 AS double precision) / 864000000000 AS "Days", CAST(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - t0."CreatedAt")) * 10000000 AS double precision) / 36000000000 AS "Hours", CAST(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - t0."CreatedAt")) * 10000000 AS double precision) / 600000000 AS "Minutes", CAST(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - t0."CreatedAt")) * 10000000 AS double precision) / 10000000 AS "Seconds", CAST(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - t0."CreatedAt")) * 10000000 AS double precision) / 10000 AS "Milliseconds", CAST(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - t0."CreatedAt")) * 10000000 AS bigint) AS "TickCount"
                 FROM "Order" AS t0
                 """
             ),

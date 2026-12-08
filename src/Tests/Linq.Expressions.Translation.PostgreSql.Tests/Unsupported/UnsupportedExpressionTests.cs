@@ -355,7 +355,7 @@ public sealed record UnsupportedExpressionTests
     public void RejectsIndexOfComparison()
     {
         Expression query = Orders
-            .Select(o => o.Number.IndexOf("A", StringComparison.Ordinal))
+            .Select(o => o.Number.IndexOf("A", StringComparison.OrdinalIgnoreCase))
             .Expression;
 
         NotSupportedException exception = Assert.Throws<NotSupportedException>(() =>

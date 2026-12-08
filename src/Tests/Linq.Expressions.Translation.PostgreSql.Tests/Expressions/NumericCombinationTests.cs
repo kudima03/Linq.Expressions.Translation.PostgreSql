@@ -460,7 +460,7 @@ public sealed record NumericCombinationTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT LEAST(GREATEST(t0."Quantity" * 2, 0), t0."CustomerId")
+                SELECT CASE WHEN 0 > t0."CustomerId" THEN CAST((SELECT 'Math.Clamp: min cannot be greater than max.') AS integer) ELSE LEAST(GREATEST(t0."Quantity" * 2, 0), t0."CustomerId") END
                 FROM "Order" AS t0
                 """
             ),
