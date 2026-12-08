@@ -42,7 +42,7 @@ public sealed record TickArithmeticTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT (t0."Points" / 10) * INTERVAL '1 microsecond'
+                SELECT ((t0."Points" / 36000000000) * INTERVAL '1 hour') + (((t0."Points" % 36000000000) / 10) * INTERVAL '1 microsecond')
                 FROM "Order" AS t0
                 """
             ),
@@ -60,7 +60,7 @@ public sealed record TickArithmeticTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT t0."DeliveryTime" + ((t0."Points" / 10) * INTERVAL '1 microsecond')
+                SELECT t0."DeliveryTime" + (((t0."Points" / 36000000000) * INTERVAL '1 hour') + (((t0."Points" % 36000000000) / 10) * INTERVAL '1 microsecond'))
                 FROM "Order" AS t0
                 """
             ),
@@ -76,7 +76,7 @@ public sealed record TickArithmeticTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT t0."CreatedAt" + ((t0."Points" / 10) * INTERVAL '1 microsecond')
+                SELECT t0."CreatedAt" + (((t0."Points" / 36000000000) * INTERVAL '1 hour') + (((t0."Points" % 36000000000) / 10) * INTERVAL '1 microsecond'))
                 FROM "Order" AS t0
                 """
             ),
@@ -174,11 +174,11 @@ public sealed record TickArithmeticTests
             },
             {
                 o => TimeSpan.FromTicks(o.Points) == TimeSpan.Zero,
-                "((t0.\"Points\" / 10) * INTERVAL '1 microsecond') = INTERVAL 'PT0S'"
+                "(((t0.\"Points\" / 36000000000) * INTERVAL '1 hour') + (((t0.\"Points\" % 36000000000) / 10) * INTERVAL '1 microsecond')) = INTERVAL 'PT0S'"
             },
             {
                 o => TimeSpan.FromTicks(o.Priority!.Value) == TimeSpan.Zero,
-                "((CAST(t0.\"Priority\" AS bigint) / 10) * INTERVAL '1 microsecond') = INTERVAL 'PT0S'"
+                "(((CAST(t0.\"Priority\" AS bigint) / 36000000000) * INTERVAL '1 hour') + (((CAST(t0.\"Priority\" AS bigint) % 36000000000) / 10) * INTERVAL '1 microsecond')) = INTERVAL 'PT0S'"
             },
         };
 

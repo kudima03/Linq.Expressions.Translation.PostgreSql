@@ -29,6 +29,13 @@ internal sealed class SqlBinary(
     public override SqlKind TimeKind =>
         Symbol is "+" or "-" ? KindOf([Left]) : SqlKind.Unspecified;
 
+    // A DateTimeOffset plus or minus a duration keeps its offset.
+    public override TimeSpan? Offset =>
+        Symbol is "+" or "-"
+        && (System.Nullable.GetUnderlyingType(Type) ?? Type) == typeof(DateTimeOffset)
+            ? Left.Offset
+            : null;
+
     public string Symbol { get; } = symbol;
 
     public SqlBinaryKind Kind { get; } = kind;

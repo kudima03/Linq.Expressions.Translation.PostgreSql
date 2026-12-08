@@ -148,6 +148,10 @@ public sealed record ConversionTests
         );
     }
 
+    // .NET 11 converts the exact value of a double, 0.1000000000000000055511151231
+    // for 0.1, where the cast of PostgreSQL keeps 15 significant digits: the value
+    // is built from the bits of the number and fitted to the places of a decimal.
+    // NaN and the infinities fail, as they throw.
     [Fact]
     public void CastsDoubleToDecimal()
     {
@@ -156,8 +160,7 @@ public sealed record ConversionTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CAST(t0."Weight" AS numeric)
-                FROM "Order" AS t0
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT (SELECT CASE WHEN w.e = 972 THEN CAST((SELECT 'Value was either too large or too small for a Decimal.') AS numeric) ELSE ROUND(w.m * POWER(CAST(2 AS numeric), GREATEST(w.e, 0)), GREATEST(-w.e, 0)) / POWER(CAST(2 AS numeric), GREATEST(-w.e, 0)) END FROM (SELECT (1 - (2 * ((u.b >> 63) & 1))) * ((u.b & 4503599627370495) + (LEAST((u.b >> 52) & 2047, 1) * 4503599627370496)) AS m, CAST(GREATEST((u.b >> 52) & 2047, 1) - 1075 AS integer) AS e FROM (SELECT CAST(CAST('x' || ENCODE(FLOAT8SEND(t0."Weight"), 'hex') AS bit(64)) AS bigint) AS b OFFSET 0) AS u) AS w) AS q OFFSET 0) AS v) FROM "Order" AS t0
                 """
             ),
             new PostgreSqlQuery(query).TextValue
@@ -679,6 +682,58 @@ public sealed record ConversionTests
                 """
                 SELECT COALESCE(SUM(CAST(t0."Quantity" AS numeric)), 0)
                 FROM "Order" AS t0
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
+    }
+
+    [Fact]
+    public void CastsFloatToDecimalExactly()
+    {
+        Expression query = Orders.Select(o => (decimal)(float)o.Weight).Expression;
+
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT (SELECT CASE WHEN w.e = 972 THEN CAST((SELECT 'Value was either too large or too small for a Decimal.') AS numeric) ELSE ROUND(w.m * POWER(CAST(2 AS numeric), GREATEST(w.e, 0)), GREATEST(-w.e, 0)) / POWER(CAST(2 AS numeric), GREATEST(-w.e, 0)) END FROM (SELECT (1 - (2 * ((u.b >> 63) & 1))) * ((u.b & 4503599627370495) + (LEAST((u.b >> 52) & 2047, 1) * 4503599627370496)) AS m, CAST(GREATEST((u.b >> 52) & 2047, 1) - 1075 AS integer) AS e FROM (SELECT CAST(CAST('x' || ENCODE(FLOAT8SEND(CAST(t0."Weight" AS real)), 'hex') AS bit(64)) AS bigint) AS b OFFSET 0) AS u) AS w) AS q OFFSET 0) AS v) FROM "Order" AS t0
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
+    }
+
+    // An aggregate cannot be named in a subquery of its own: it is written where its
+    // bits are read.
+    [Fact]
+    public void CastsAggregatedDoubleToDecimalExactly()
+    {
+        Expression query = Orders
+            .GroupBy(o => o.CustomerId)
+            .Select(g => (decimal)g.Sum(o => o.Weight))
+            .Expression;
+
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT TRIM_SCALE(ROUND(CASE WHEN CAST(GREATEST((CAST(CAST('x' || ENCODE(FLOAT8SEND(COALESCE(SUM(t0."Weight"), 0)), 'hex') AS bit(64)) AS bigint) >> 52) & 2047, 1) - 1075 AS integer) = 972 THEN CAST((SELECT 'Value was either too large or too small for a Decimal.') AS numeric) ELSE ROUND((1 - (2 * ((CAST(CAST('x' || ENCODE(FLOAT8SEND(COALESCE(SUM(t0."Weight"), 0)), 'hex') AS bit(64)) AS bigint) >> 63) & 1))) * ((CAST(CAST('x' || ENCODE(FLOAT8SEND(COALESCE(SUM(t0."Weight"), 0)), 'hex') AS bit(64)) AS bigint) & 4503599627370495) + (LEAST((CAST(CAST('x' || ENCODE(FLOAT8SEND(COALESCE(SUM(t0."Weight"), 0)), 'hex') AS bit(64)) AS bigint) >> 52) & 2047, 1) * 4503599627370496)) * POWER(CAST(2 AS numeric), GREATEST(CAST(GREATEST((CAST(CAST('x' || ENCODE(FLOAT8SEND(COALESCE(SUM(t0."Weight"), 0)), 'hex') AS bit(64)) AS bigint) >> 52) & 2047, 1) - 1075 AS integer), 0)), GREATEST(-CAST(GREATEST((CAST(CAST('x' || ENCODE(FLOAT8SEND(COALESCE(SUM(t0."Weight"), 0)), 'hex') AS bit(64)) AS bigint) >> 52) & 2047, 1) - 1075 AS integer), 0)) / POWER(CAST(2 AS numeric), GREATEST(-CAST(GREATEST((CAST(CAST('x' || ENCODE(FLOAT8SEND(COALESCE(SUM(t0."Weight"), 0)), 'hex') AS bit(64)) AS bigint) >> 52) & 2047, 1) - 1075 AS integer), 0)) END, 29 - LENGTH(CAST(TRUNC(ABS(CASE WHEN CAST(GREATEST((CAST(CAST('x' || ENCODE(FLOAT8SEND(COALESCE(SUM(t0."Weight"), 0)), 'hex') AS bit(64)) AS bigint) >> 52) & 2047, 1) - 1075 AS integer) = 972 THEN CAST((SELECT 'Value was either too large or too small for a Decimal.') AS numeric) ELSE ROUND((1 - (2 * ((CAST(CAST('x' || ENCODE(FLOAT8SEND(COALESCE(SUM(t0."Weight"), 0)), 'hex') AS bit(64)) AS bigint) >> 63) & 1))) * ((CAST(CAST('x' || ENCODE(FLOAT8SEND(COALESCE(SUM(t0."Weight"), 0)), 'hex') AS bit(64)) AS bigint) & 4503599627370495) + (LEAST((CAST(CAST('x' || ENCODE(FLOAT8SEND(COALESCE(SUM(t0."Weight"), 0)), 'hex') AS bit(64)) AS bigint) >> 52) & 2047, 1) * 4503599627370496)) * POWER(CAST(2 AS numeric), GREATEST(CAST(GREATEST((CAST(CAST('x' || ENCODE(FLOAT8SEND(COALESCE(SUM(t0."Weight"), 0)), 'hex') AS bit(64)) AS bigint) >> 52) & 2047, 1) - 1075 AS integer), 0)), GREATEST(-CAST(GREATEST((CAST(CAST('x' || ENCODE(FLOAT8SEND(COALESCE(SUM(t0."Weight"), 0)), 'hex') AS bit(64)) AS bigint) >> 52) & 2047, 1) - 1075 AS integer), 0)) / POWER(CAST(2 AS numeric), GREATEST(-CAST(GREATEST((CAST(CAST('x' || ENCODE(FLOAT8SEND(COALESCE(SUM(t0."Weight"), 0)), 'hex') AS bit(64)) AS bigint) >> 52) & 2047, 1) - 1075 AS integer), 0)) END) / 0.79228162514264337593543950335) AS text)))) FROM "Order" AS t0 GROUP BY t0."CustomerId"
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
+    }
+
+    [Fact]
+    public void CastsNullableDoubleToDecimalExactly()
+    {
+        Expression query = Orders
+            .Select(o => (decimal?)(o.Priority * o.Weight))
+            .Expression;
+
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT (SELECT CASE WHEN w.e = 972 THEN CAST((SELECT 'Value was either too large or too small for a Decimal.') AS numeric) ELSE ROUND(w.m * POWER(CAST(2 AS numeric), GREATEST(w.e, 0)), GREATEST(-w.e, 0)) / POWER(CAST(2 AS numeric), GREATEST(-w.e, 0)) END FROM (SELECT (1 - (2 * ((u.b >> 63) & 1))) * ((u.b & 4503599627370495) + (LEAST((u.b >> 52) & 2047, 1) * 4503599627370496)) AS m, CAST(GREATEST((u.b >> 52) & 2047, 1) - 1075 AS integer) AS e FROM (SELECT CAST(CAST('x' || ENCODE(FLOAT8SEND(CAST(t0."Priority" AS double precision) * t0."Weight"), 'hex') AS bit(64)) AS bigint) AS b OFFSET 0) AS u) AS w) AS q OFFSET 0) AS v) FROM "Order" AS t0
                 """
             ),
             new PostgreSqlQuery(query).TextValue

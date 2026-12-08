@@ -150,8 +150,10 @@ internal sealed partial class Translator
                 TypedNull(Node(deferred.Operand))
             ),
             BinaryExpression binary => Binary(binary),
-            UnaryExpression { NodeType: ExpressionType.ArrayLength } length =>
-                new SqlFunction("CARDINALITY", [Sql(length.Operand)], typeof(int)),
+            UnaryExpression { NodeType: ExpressionType.ArrayLength } length => Length(
+                Sql(length.Operand),
+                typeof(int)
+            ),
             UnaryExpression unary => Unary(unary),
             ConditionalExpression conditional => Conditional(conditional),
             MethodCallExpression call => Method(call),
@@ -240,7 +242,7 @@ internal sealed partial class Translator
             : operand;
     }
 
-    private static SqlExpression Convert(SqlExpression value, Type from, Type to)
+    private SqlExpression Convert(SqlExpression value, Type from, Type to)
     {
         Type source = ScalarTypes.Underlying(from);
         Type target = ScalarTypes.Underlying(to);
@@ -284,6 +286,10 @@ internal sealed partial class Translator
             return target == typeof(int)
                 ? code
                 : new SqlCast(code, ScalarTypes.Number(target), to);
+        }
+        if (target == typeof(decimal) && IsFloating(source) && IsExact)
+        {
+            return Precise(value, to);
         }
         SqlExpression operand =
             Fractional.Contains(source) && !Fractional.Contains(target)
@@ -361,6 +367,14 @@ internal sealed partial class Translator
         {
             return Ranked(ordinal, ranking);
         }
+        if (
+            binary.NodeType == ExpressionType.Divide
+            && ScalarTypes.Underlying(binary.Left.Type) == typeof(TimeSpan)
+            && ScalarTypes.Underlying(binary.Right.Type) == typeof(TimeSpan)
+        )
+        {
+            return Ratio(Sql(binary.Left), Sql(binary.Right));
+        }
         (string symbol, SqlBinaryKind kind) = Operator(binary);
         SqlExpression left = Sql(binary.Left);
         SqlExpression right = binary.NodeType
@@ -376,7 +390,8 @@ internal sealed partial class Translator
             binary.Type,
             left.Nullable || right.Nullable
         );
-        return binary.NodeType == ExpressionType.Subtract
+        return IsUnsigned(binary.Type) ? Wrapped(binary.NodeType, operation)
+            : binary.NodeType == ExpressionType.Subtract
             && binary.Left.Type == typeof(TimeOnly)
             && binary.Right.Type == typeof(TimeOnly)
                 ? Elapsed(operation)
@@ -480,7 +495,8 @@ internal sealed partial class Translator
 
     private SqlExpression Masked(BinaryExpression shift)
     {
-        int mask = ScalarTypes.Underlying(shift.Left.Type) == typeof(long) ? 63 : 31;
+        Type shifted = ScalarTypes.Underlying(shift.Left.Type);
+        int mask = shifted == typeof(long) || shifted == typeof(ulong) ? 63 : 31;
         SqlExpression count = Sql(shift.Right);
         return count is SqlConstant { Value: int value }
             ? Integer(value & mask)
@@ -731,14 +747,17 @@ internal sealed partial class Translator
         );
     }
 
-    private SqlUnary Unary(UnaryExpression unary)
+    private SqlExpression Unary(UnaryExpression unary)
     {
         string symbol =
             unary.NodeType is ExpressionType.Negate or ExpressionType.NegateChecked ? "-"
             : unary.NodeType != ExpressionType.Not ? throw Unsupported.Node(unary)
             : IsBoolean(unary.Type) ? "NOT "
             : "~";
-        return new SqlUnary(symbol, TypedNull(Sql(unary.Operand)), unary.Type);
+        SqlExpression operand = TypedNull(Sql(unary.Operand));
+        return symbol == "~" && IsUnsigned(unary.Type)
+            ? Complement(operand, unary.Type)
+            : new SqlUnary(symbol, operand, unary.Type);
     }
 
     private SqlCase Conditional(ConditionalExpression conditional)

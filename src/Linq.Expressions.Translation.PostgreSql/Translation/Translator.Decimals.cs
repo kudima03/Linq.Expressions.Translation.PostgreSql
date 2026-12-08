@@ -48,6 +48,28 @@ internal sealed partial class Translator
             && (operation.Left.IsFitted || operation.Right.IsFitted);
     }
 
+    private static readonly double Tenth = 0.1;
+
+    // Whether the runtime converts a double or a float to the decimal nearest to its
+    // exact value, as .NET 11 does: 0.1000000000000000055511151231 for 0.1. An
+    // earlier one rounds it to 15 significant digits first, or to 7, as the cast of
+    // PostgreSQL does (a real to 6).
+    private static readonly bool IsExact = (decimal)Tenth != 0.1m;
+
+    // (decimal)x of a floating-point number where the conversion is exact: the
+    // exact value, rounded to the places of a decimal. It reads the bits of the
+    // number several times, so it names the number as a fitted value is named.
+    private SqlFitted Precise(SqlExpression value, Type type)
+    {
+        bool named = IsNamed(value);
+        SqlCast failure = Failure(
+            "Value was either too large or too small for a Decimal.",
+            "numeric",
+            type
+        );
+        return new SqlFitted(new SqlExact(value, failure, named, type), named);
+    }
+
     private static SqlFunction Padded(SqlExpression value)
     {
         return new SqlFunction(
@@ -66,9 +88,13 @@ internal sealed partial class Translator
     // it but a column. Such a value is written twice.
     private SqlFitted Fitted(SqlExpression value)
     {
-        return new SqlFitted(
-            value,
-            !value.Any(part => part.IsAggregate || part.IsWindow || _keys.Contains(part))
+        return new SqlFitted(value, IsNamed(value));
+    }
+
+    private bool IsNamed(SqlExpression value)
+    {
+        return !value.Any(part =>
+            part.IsAggregate || part.IsWindow || _keys.Contains(part)
         );
     }
 }

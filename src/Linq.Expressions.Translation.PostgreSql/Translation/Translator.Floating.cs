@@ -1,3 +1,4 @@
+using Linq.Expressions.Translation.PostgreSql.Mapping;
 using Linq.Expressions.Translation.PostgreSql.Syntax;
 
 namespace Linq.Expressions.Translation.PostgreSql.Translation;
@@ -9,7 +10,9 @@ namespace Linq.Expressions.Translation.PostgreSql.Translation;
 // Distinct, GroupBy, Join and Contains take it for equal to itself, as PostgreSQL
 // does. So a comparison of floating-point values that PostgreSQL would decide by
 // NaN being the greatest is guarded, the keys of an order put NaN first, and Max
-// and Min are taken of the negated values.
+// and Min are taken of the negated values. Math.Max and Math.Min are NaN when one of
+// their values is, where LEAST ignores it, and tell the zeros apart, which
+// PostgreSQL takes for equal.
 internal sealed partial class Translator
 {
     // The text PostgreSQL reads NaN from, of the type of what it is compared with.
@@ -107,5 +110,115 @@ internal sealed partial class Translator
     private static SqlUnary Negated(SqlExpression value)
     {
         return new SqlUnary("-", value, value.Type);
+    }
+
+    // Math.Max and Math.Min of two floating-point values. GREATEST is NaN when one
+    // of them is, as Math.Max is; LEAST would then be the other one, so Math.Min is
+    // the greatest of the negated values, negated. Of the two zeros, which
+    // PostgreSQL takes for equal and returns the first of, Math.Max is the
+    // positive one and Math.Min the negative one: their sum, which is negative
+    // only when both are.
+    private static SqlExpression Extreme(
+        bool greatest,
+        SqlExpression left,
+        SqlExpression right
+    )
+    {
+        SqlExpression extreme =
+            greatest || !(MayBeNaN(left) || MayBeNaN(right))
+                ? new SqlFunction(
+                    greatest ? "GREATEST" : "LEAST",
+                    [left, right],
+                    left.Type
+                )
+                : Negated(
+                    new SqlFunction(
+                        "GREATEST",
+                        [Opposite(left), Opposite(right)],
+                        left.Type
+                    )
+                );
+        if (!MayBeZero(left) || !MayBeZero(right))
+        {
+            return extreme;
+        }
+        SqlExpression zero = greatest
+            ? Calculate("+", left, right)
+            : Negated(Calculate("-", Opposite(left), right));
+        // A constant that may be zero is zero.
+        SqlExpression zeros = new[] { left, right }
+            .Where(value => value is not SqlConstant)
+            .Select(value => Compare("=", value, Integer(0)))
+            .Aggregate((first, second) => Logical("AND", first, second));
+        return new SqlCase([new SqlWhen(zeros, zero)], extreme, left.Type);
+    }
+
+    // -x, of a constant the constant of the other sign: -- would start a comment.
+    private static SqlExpression Opposite(SqlExpression value)
+    {
+        return value switch
+        {
+            SqlConstant { Value: double number } => new SqlConstant(-number, value.Type),
+            SqlConstant { Value: float number } => new SqlConstant(-number, value.Type),
+            _ => Negated(value),
+        };
+    }
+
+    private static bool MayBeZero(SqlExpression value)
+    {
+        return value switch
+        {
+            SqlConstant { Value: double number } => number == 0,
+            SqlConstant { Value: float number } => number == 0,
+            _ => true,
+        };
+    }
+
+    // Math.Clamp(value, min, max) throws when min is greater than max, where
+    // LEAST(GREATEST(value, min), max) is max: the statement fails on such a row.
+    // Two constant bounds in order need no test. A floating-point value is compared
+    // as C# compares it, a NaN staying what it is and a NaN bound confining nothing.
+    private static SqlExpression Clamped(
+        IReadOnlyList<SqlExpression> arguments,
+        Type type
+    )
+    {
+        SqlExpression value = arguments[0];
+        SqlExpression min = arguments[1];
+        SqlExpression max = arguments[2];
+        List<SqlWhen> whens = [];
+        if (!IsOrdered(min, max))
+        {
+            whens.Add(
+                new SqlWhen(
+                    Ordered(Compare(">", min, max)),
+                    Failure(
+                        "Math.Clamp: min cannot be greater than max.",
+                        ScalarTypes.Number(ScalarTypes.Underlying(type)),
+                        type
+                    )
+                )
+            );
+        }
+        if (!arguments.Any(MayBeNaN))
+        {
+            SqlFunction clamped = new(
+                "LEAST",
+                [new SqlFunction("GREATEST", [value, min], type), max],
+                type
+            );
+            return whens.Count == 0 ? clamped : new SqlCase(whens, clamped, type);
+        }
+        whens.Add(new SqlWhen(Ordered(Compare("<", value, min)), min));
+        whens.Add(new SqlWhen(Ordered(Compare(">", value, max)), max));
+        return new SqlCase(whens, value, type);
+    }
+
+    // Whether two bounds are constants in their order.
+    private static bool IsOrdered(SqlExpression min, SqlExpression max)
+    {
+        return min is SqlConstant { Value: IComparable low }
+            && max is SqlConstant { Value: object high }
+            && low.CompareTo(high) <= 0;
     }
 }

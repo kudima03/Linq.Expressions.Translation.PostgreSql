@@ -144,7 +144,7 @@ public sealed record DeferredEvaluationTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CASE WHEN t0."Id" < 0 THEN CAST((SELECT 'x') AS bigint) ELSE t0."Points" END
+                SELECT CASE WHEN t0."Id" < 0 THEN CAST(REGEXP_REPLACE((SELECT 'x'), '^(?!\s*[+-]?[0-9]+\s*$)', '?') AS bigint) ELSE t0."Points" END
                 FROM "Order" AS t0
                 """
             ),

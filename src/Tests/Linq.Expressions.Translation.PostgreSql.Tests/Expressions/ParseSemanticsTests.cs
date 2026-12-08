@@ -16,7 +16,7 @@ public sealed record ParseSemanticsTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CAST(t0."Number" AS bigint)
+                SELECT CAST(REGEXP_REPLACE(t0."Number", '^(?!\s*[+-]?[0-9]+\s*$)', '?') AS bigint)
                 FROM "Order" AS t0
                 """
             ),
@@ -36,7 +36,7 @@ public sealed record ParseSemanticsTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CAST(t0."Number" AS numeric)
+                SELECT CAST(REGEXP_REPLACE(t0."Number", '^(?!\s*[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?\s*$)', '?') AS numeric)
                 FROM "Order" AS t0
                 """
             ),
@@ -52,7 +52,7 @@ public sealed record ParseSemanticsTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CAST(t0."Number" AS boolean)
+                SELECT CAST(REGEXP_REPLACE(t0."Number", '^(?!\s*(true|false)\s*$)', '?', 'i') AS boolean)
                 FROM "Order" AS t0
                 """
             ),
@@ -70,7 +70,7 @@ public sealed record ParseSemanticsTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT TO_DATE(t0."Number", 'MM/DD/YYYY')
+                SELECT TO_DATE(t0."Number", CASE WHEN t0."Number" ~ '^\s*[0-9]{4}[-/.][0-9]{1,2}[-/.][0-9]{1,2}\s*$' THEN 'YYYY-MM-DD' ELSE 'MM/DD/YYYY' END)
                 FROM "Order" AS t0
                 """
             ),
@@ -112,7 +112,7 @@ public sealed record ParseSemanticsTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT TO_TIMESTAMP('+00 ' || t0."Number", 'TZH MM/DD/YYYY HH24:MI:SS.US')
+                SELECT TO_TIMESTAMP('+00 ' || t0."Number", CASE WHEN t0."Number" ~ '^\s*[0-9]{4}[-/.][0-9]{1,2}[-/.][0-9]{1,2}([T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,6})?)?)?\s*$' THEN 'TZH YYYY-MM-DD"T"HH24:MI:SS.US' ELSE 'TZH MM/DD/YYYY HH24:MI:SS.US' END)
                 FROM "Order" AS t0
                 """
             ),
@@ -134,7 +134,7 @@ public sealed record ParseSemanticsTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT TO_TIMESTAMP('+00 ' || t0."Number", 'TZH MM/DD/YYYY HH24:MI:SS.US') AT TIME ZONE 'UTC'
+                SELECT TO_TIMESTAMP('+00 ' || t0."Number", CASE WHEN t0."Number" ~ '^\s*[0-9]{4}[-/.][0-9]{1,2}[-/.][0-9]{1,2}([T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,6})?)?)?\s*$' THEN 'TZH YYYY-MM-DD"T"HH24:MI:SS.US' ELSE 'TZH MM/DD/YYYY HH24:MI:SS.US' END) AT TIME ZONE 'UTC'
                 FROM "Order" AS t0
                 """
             ),
@@ -161,7 +161,7 @@ public sealed record ParseSemanticsTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE (TO_TIMESTAMP('+00 ' || t0."Number", 'TZH MM/DD/YYYY HH24:MI:SS.US') AT TIME ZONE 'UTC') > TIMESTAMP '2024-01-02 10:30:00'
+                WHERE (TO_TIMESTAMP('+00 ' || t0."Number", CASE WHEN t0."Number" ~ '^\s*[0-9]{4}[-/.][0-9]{1,2}[-/.][0-9]{1,2}([T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,6})?)?)?\s*$' THEN 'TZH YYYY-MM-DD"T"HH24:MI:SS.US' ELSE 'TZH MM/DD/YYYY HH24:MI:SS.US' END) AT TIME ZONE 'UTC') > TIMESTAMP '2024-01-02 10:30:00'
                 """
             ),
             new PostgreSqlQuery(query).TextValue
@@ -220,7 +220,7 @@ public sealed record ParseSemanticsTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CASE WHEN (t0."Note" IS NULL) OR (t0."Note" = '') THEN NULL ELSE CAST(t0."Note" AS bigint) END
+                SELECT CASE WHEN (t0."Note" IS NULL) OR (t0."Note" = '') THEN NULL ELSE CAST(REGEXP_REPLACE(t0."Note", '^(?!\s*[+-]?[0-9]+\s*$)', '?') AS bigint) END
                 FROM "Order" AS t0
                 """
             ),
@@ -244,7 +244,7 @@ public sealed record ParseSemanticsTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE CAST(t0."Number" AS bigint) > 100
+                WHERE CAST(REGEXP_REPLACE(t0."Number", '^(?!\s*[+-]?[0-9]+\s*$)', '?') AS bigint) > 100
                 """
             ),
             new PostgreSqlQuery(query).TextValue
@@ -267,7 +267,7 @@ public sealed record ParseSemanticsTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE (TO_TIMESTAMP('+00 ' || t0."Number", 'TZH MM/DD/YYYY HH24:MI:SS.US') AT TIME ZONE 'UTC') > TIMESTAMP '2024-01-02 10:30:00'
+                WHERE (TO_TIMESTAMP('+00 ' || t0."Number", CASE WHEN t0."Number" ~ '^\s*[0-9]{4}[-/.][0-9]{1,2}[-/.][0-9]{1,2}([T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,6})?)?)?\s*$' THEN 'TZH YYYY-MM-DD"T"HH24:MI:SS.US' ELSE 'TZH MM/DD/YYYY HH24:MI:SS.US' END) AT TIME ZONE 'UTC') > TIMESTAMP '2024-01-02 10:30:00'
                 """
             ),
             new PostgreSqlQuery(query).TextValue
@@ -306,7 +306,7 @@ public sealed record ParseSemanticsTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CAST(t0."Number" AS integer)
+                SELECT CAST(REGEXP_REPLACE(t0."Number", '^(?!\s*[+-]?[0-9]+\s*$)', '?') AS integer)
                 FROM "Order" AS t0
                 """
             ),
@@ -324,7 +324,7 @@ public sealed record ParseSemanticsTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CAST(t0."Number" AS double precision)
+                SELECT CAST(REGEXP_REPLACE(t0."Number", '^(?!\s*[+-]?(([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?|nan|infinity)\s*$)', '?', 'i') AS double precision)
                 FROM "Order" AS t0
                 """
             ),
@@ -342,7 +342,7 @@ public sealed record ParseSemanticsTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT TO_TIMESTAMP('+00 ' || t0."Number", 'TZH MM/DD/YYYY HH24:MI:SS.US') AT TIME ZONE 'UTC'
+                SELECT TO_TIMESTAMP('+00 ' || t0."Number", CASE WHEN t0."Number" ~ '^\s*[0-9]{4}[-/.][0-9]{1,2}[-/.][0-9]{1,2}([T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,6})?)?)?\s*$' THEN 'TZH YYYY-MM-DD"T"HH24:MI:SS.US' ELSE 'TZH MM/DD/YYYY HH24:MI:SS.US' END) AT TIME ZONE 'UTC'
                 FROM "Order" AS t0
                 """
             ),
@@ -454,7 +454,7 @@ public sealed record ParseSemanticsTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CAST(t0."Number" AS integer)
+                SELECT CAST(REGEXP_REPLACE(t0."Number", '^(?!\s*[+-]?[0-9]+\s*$)', '?') AS integer)
                 FROM "Order" AS t0
                 """
             ),
@@ -498,5 +498,47 @@ public sealed record ParseSemanticsTests
             new PostgreSqlQuery(query).TextValue
         );
         Assert.Contains(styles.ToString(), exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ParsesDecimalWithoutPointStrictly()
+    {
+        Expression query = Orders
+            .Select(o =>
+                decimal.Parse(
+                    o.Number,
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture
+                )
+            )
+            .Expression;
+
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT CAST(REGEXP_REPLACE(t0."Number", '^(?!\s*[+-]?[0-9]+\s*$)', '?') AS numeric)
+                FROM "Order" AS t0
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
+    }
+
+    [Fact]
+    public void ParsesNullableTextStrictly()
+    {
+        Expression query = Orders
+            .Select(o => long.Parse(o.Note!, CultureInfo.InvariantCulture))
+            .Expression;
+
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT CAST(REGEXP_REPLACE(t0."Note", '^(?!\s*[+-]?[0-9]+\s*$)', '?') AS bigint)
+                FROM "Order" AS t0
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
     }
 }

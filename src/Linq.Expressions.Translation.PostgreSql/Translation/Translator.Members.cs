@@ -25,13 +25,14 @@ internal sealed partial class Translator
         [nameof(DateTime.DayOfWeek)] = "DOW",
     };
 
-    // Seconds of a duration; 0 is .NET's own unit.
-    private static readonly Dictionary<string, int> Totals = new()
+    // The ticks of the units a duration is totalled in.
+    private static readonly Dictionary<string, long> Totals = new()
     {
-        [nameof(TimeSpan.TotalDays)] = 86400,
-        [nameof(TimeSpan.TotalHours)] = 3600,
-        [nameof(TimeSpan.TotalMinutes)] = 60,
-        [nameof(TimeSpan.TotalSeconds)] = 1,
+        [nameof(TimeSpan.TotalDays)] = TimeSpan.TicksPerDay,
+        [nameof(TimeSpan.TotalHours)] = TimeSpan.TicksPerHour,
+        [nameof(TimeSpan.TotalMinutes)] = TimeSpan.TicksPerMinute,
+        [nameof(TimeSpan.TotalSeconds)] = TimeSpan.TicksPerSecond,
+        [nameof(TimeSpan.TotalMilliseconds)] = TimeSpan.TicksPerMillisecond,
     };
 
     private static readonly Dictionary<string, string> Durations = new()
@@ -51,6 +52,7 @@ internal sealed partial class Translator
     private static SqlExpression ScalarMember(SqlExpression owner, MemberInfo member)
     {
         Type type = ((PropertyInfo)member).PropertyType;
+        SqlExpression local = Local(owner);
         return member switch
         {
             { Name: nameof(Nullable<>.Value) } when IsNullable(member) => Required(
@@ -63,14 +65,14 @@ internal sealed partial class Translator
                 new SqlFunction("LENGTH", [owner], type),
             { Name: nameof(DateTime.Date) } => new SqlFunction(
                 "DATE_TRUNC",
-                [Text("day"), owner],
+                [Text("day"), local],
                 type
             ),
             { Name: nameof(DateTime.TimeOfDay) } => new SqlBinary(
                 "-",
                 SqlBinaryKind.Arithmetic,
-                owner,
-                new SqlFunction("DATE_TRUNC", [Text("day"), owner], owner.Type),
+                local,
+                new SqlFunction("DATE_TRUNC", [Text("day"), local], local.Type),
                 type,
                 owner.Nullable
             ),
@@ -95,39 +97,56 @@ internal sealed partial class Translator
             ),
             _ when Temporal.Contains(member.DeclaringType!)
                     && DateParts.TryGetValue(member.Name, out string? part) =>
-                new SqlCast(Extracted(part, owner), "integer", type),
+                new SqlCast(Extracted(part, local), "integer", type),
             _ when Temporal.Contains(member.DeclaringType!)
                     && Fractions.TryGetValue(member.Name, out string? fraction) =>
                 Calculate(
                     "%",
-                    new SqlCast(Extracted(fraction, owner), "integer", type),
+                    new SqlCast(Extracted(fraction, local), "integer", type),
                     Integer(1000)
                 ),
             _ => throw Unsupported.Member(member),
         };
     }
 
+    // The parts of a DateTimeOffset are those of the time at its offset. A
+    // timestamptz keeps none and is read in the time zone of the session: an instant
+    // whose offset is known, a constant or one computed from it, is read as the
+    // timestamp at that offset.
+    private static SqlExpression Local(SqlExpression moment)
+    {
+        return moment.Offset is TimeSpan offset
+            ? new SqlBinary(
+                "AT TIME ZONE",
+                SqlBinaryKind.Arithmetic,
+                moment,
+                new SqlFragment(
+                    $"INTERVAL '{(offset < TimeSpan.Zero ? "-" : "+")}{offset:hh\\:mm}'",
+                    typeof(TimeSpan)
+                ),
+                typeof(DateTime),
+                moment.Nullable
+            )
+            : moment;
+    }
+
     // The whole fields of an interval come out once its hours are carried into
-    // days, as .NET always keeps them; the totals come from its seconds.
+    // days, as .NET always keeps them. A total is the ticks divided by those of its
+    // unit as double precision numbers, the division .NET makes: divided as a
+    // numeric and converted once, the seconds may differ in the last digit.
     private static SqlExpression Duration(
         SqlExpression owner,
         MemberInfo member,
         Type type
     )
     {
-        SqlExpression seconds = new SqlExtract("EPOCH", owner);
         SqlExpression justified = new SqlFunction("JUSTIFY_HOURS", [owner], owner.Type);
         return member.Name switch
         {
-            _ when Totals.TryGetValue(member.Name, out int unit) => new SqlCast(
-                unit == 1 ? seconds : Calculate("/", seconds, Integer(unit)),
-                "double precision",
-                type
-            ),
-            nameof(TimeSpan.TotalMilliseconds) => new SqlCast(
-                Calculate("*", seconds, Integer(1000)),
-                "double precision",
-                type
+            _ when Totals.TryGetValue(member.Name, out long unit) => Calculate(
+                "/",
+                Inexact(owner),
+                new SqlConstant(unit, typeof(long))
             ),
             nameof(TimeSpan.Ticks) => Ticks(owner),
             _ when Durations.TryGetValue(member.Name, out string? field) => new SqlCast(
@@ -158,7 +177,9 @@ internal sealed partial class Translator
     {
         SqlFragment local = new("LOCALTIMESTAMP", typeof(DateTime));
         return member.DeclaringType != typeof(DateTime)
-            ? Now(member)
+            ? member.Name == nameof(DateTimeOffset.UtcNow)
+                ? new SqlOffset(Now(member), TimeSpan.Zero)
+                : Now(member)
             : member.Name switch
             {
                 nameof(DateTime.Now) => local,

@@ -19,10 +19,27 @@ internal sealed partial class Translator
         );
     }
 
-    // PostgreSQL keeps microseconds, so the ticks below one are truncated.
+    // PostgreSQL keeps microseconds, so the ticks below one are truncated. It
+    // multiplies an interval by a double precision, which is exact up to 2^53: the
+    // ticks of less than an hour.
     private static SqlBinary Microseconds(SqlExpression ticks)
     {
         return Interval(Calculate("/", ticks, Integer(10)), "microsecond");
+    }
+
+    // A duration of any count of ticks, 2^53 microseconds of which are 285 years:
+    // its whole hours, under 2^28 of them, and the microseconds left over.
+    private static SqlBinary Span(SqlExpression ticks)
+    {
+        SqlConstant hour = new(TimeSpan.TicksPerHour, typeof(long));
+        return new SqlBinary(
+            "+",
+            SqlBinaryKind.Arithmetic,
+            Interval(Calculate("/", ticks, hour), "hour"),
+            Microseconds(Calculate("%", ticks, hour)),
+            typeof(TimeSpan),
+            ticks.Nullable
+        );
     }
 
     // Ticks are 100 ns units since 0001-01-01: a duration has them in its seconds.
@@ -32,6 +49,31 @@ internal sealed partial class Translator
             Calculate("*", new SqlExtract("EPOCH", duration), Integer(10_000_000)),
             "bigint",
             typeof(long)
+        );
+    }
+
+    // The ticks of a duration as a double precision number, as .NET converts them
+    // to divide them.
+    private static SqlCast Inexact(SqlExpression duration)
+    {
+        return new SqlCast(
+            Calculate("*", new SqlExtract("EPOCH", duration), Integer(10_000_000)),
+            "double precision",
+            typeof(double)
+        );
+    }
+
+    // A duration divided by another is the quotient of their ticks: PostgreSQL
+    // divides no interval by an interval.
+    private static SqlBinary Ratio(SqlExpression left, SqlExpression right)
+    {
+        return new SqlBinary(
+            "/",
+            SqlBinaryKind.Arithmetic,
+            Inexact(left),
+            Inexact(right),
+            typeof(double),
+            left.Nullable || right.Nullable
         );
     }
 

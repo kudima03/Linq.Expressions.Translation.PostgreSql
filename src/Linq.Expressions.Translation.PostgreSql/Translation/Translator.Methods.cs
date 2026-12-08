@@ -76,7 +76,7 @@ internal sealed partial class Translator
                 ? Membership(call)
             : name == nameof(long.Parse) && call.Object is null ? Parsed(call)
             : name == nameof(TimeSpan.FromTicks) && owner == typeof(TimeSpan)
-                ? Microseconds(Sql(call.Arguments[0]))
+                ? Span(Sql(call.Arguments[0]))
             : call.Object is ConstantExpression { Value: Encoding encoding }
                 ? Encoded(encoding, call)
             : owner == typeof(string) ? StringMethod(call)
@@ -157,20 +157,25 @@ internal sealed partial class Translator
             && Matched(call) is Expression item
                 ? new ScalarShape(Membership(items.Value, Sql(item)))
             : source is ScalarShape { Value.Type.IsArray: true } array && IsCounted(call)
-                ? new ScalarShape(
-                    new SqlFunction("CARDINALITY", [array.Value], call.Type)
-                )
+                ? new ScalarShape(Length(array.Value, call.Type))
             : source is ScalarShape { Value.Type.IsArray: true } elements
             && call.Method.Name == nameof(Enumerable.Any)
             && call.Arguments.Count == 1
                 ? new ScalarShape(
-                    Compare(
-                        ">",
-                        new SqlFunction("CARDINALITY", [elements.Value], typeof(int)),
-                        Integer(0)
-                    )
+                    Compare(">", Length(elements.Value, typeof(int)), Integer(0))
                 )
             : throw Unsupported.Method(call.Method);
+    }
+
+    // The elements of an array, or the bytes of a bytea, which is no array to
+    // PostgreSQL.
+    private static SqlFunction Length(SqlExpression items, Type type)
+    {
+        return new SqlFunction(
+            items.Type == typeof(byte[]) ? "OCTET_LENGTH" : "CARDINALITY",
+            [items],
+            type
+        );
     }
 
     private static bool IsCounted(MethodCallExpression call)
@@ -219,11 +224,39 @@ internal sealed partial class Translator
             : throw Unsupported.Method(call.Method);
     }
 
+    // Equals of values of two types is false, whatever the values, where = would
+    // compare the numbers or find no operator: only two nulls are equal.
     private SqlExpression Equated(MethodCallExpression call)
     {
-        return call.Object is null
-            ? Equality(Typed(call.Arguments[0]), Typed(call.Arguments[1]), false)
-            : Equality(call.Object, Typed(call.Arguments[0]), false);
+        (Expression left, Expression right) = call.Object is null
+            ? (Typed(call.Arguments[0]), Typed(call.Arguments[1]))
+            : (call.Object, Typed(call.Arguments[0]));
+        if (!IsUnrelated(Unboxed(left).Type, Unboxed(right).Type))
+        {
+            return Equality(left, right, false);
+        }
+        SqlExpression first = Sql(left);
+        SqlExpression second = Sql(right);
+        return first.Nullable && second.Nullable
+            ? Logical("AND", new SqlIsNull(first, false), new SqlIsNull(second, false))
+            : new SqlConstant(false, typeof(bool));
+    }
+
+    private static Expression Unboxed(Expression value)
+    {
+        return
+            value is UnaryExpression { NodeType: ExpressionType.Convert } boxing
+            && boxing.Type == typeof(object)
+            ? boxing.Operand
+            : value;
+    }
+
+    private static bool IsUnrelated(Type left, Type right)
+    {
+        return ScalarTypes.IsScalar(left)
+            && ScalarTypes.IsScalar(right)
+            && (Nullable.GetUnderlyingType(left) ?? left)
+                != (Nullable.GetUnderlyingType(right) ?? right);
     }
 
     private static bool IsComparable(System.Reflection.ParameterInfo parameter)
@@ -263,22 +296,28 @@ internal sealed partial class Translator
             (nameof(string.Trim), _) => Trimmed("BTRIM", call),
             (nameof(string.TrimStart), _) => Trimmed("LTRIM", call),
             (nameof(string.TrimEnd), _) => Trimmed("RTRIM", call),
-            (nameof(string.Replace), 2) => Function("REPLACE", call),
+            (nameof(string.Replace), 2) => Replaced(call),
             (nameof(string.Substring), _) => Substring(
                 Sql(call.Object!),
                 Sql(arguments[0]),
                 [.. arguments.Skip(1).Select(Sql)]
             ),
             (nameof(string.Remove), _) => Removed(call),
-            (nameof(string.IndexOf), 1) => Calculate(
+            (nameof(string.IndexOf), _) when IsOrdinal(arguments) => Calculate(
                 "-",
-                Function("STRPOS", call),
+                new SqlFunction(
+                    "STRPOS",
+                    [Sql(call.Object!), Sql(arguments[0])],
+                    call.Type
+                ),
                 Integer(1)
             ),
             (nameof(string.IndexOf), _)
                 when arguments.Skip(1).All(argument => argument.Type == typeof(int)) =>
                 Located(call),
-            (nameof(string.LastIndexOf), 1) => LastLocated(call),
+            (nameof(string.LastIndexOf), _) when IsOrdinal(arguments) => LastLocated(
+                call
+            ),
             (nameof(string.IndexOfAny), 1) => AnyLocated(call),
             (nameof(string.Contains), _) when IsOrdinal(arguments) => Contains(call),
             (nameof(string.StartsWith), _) when IsOrdinal(arguments) => StartsWith(call),
@@ -302,6 +341,13 @@ internal sealed partial class Translator
             is NewArrayExpression array
             ? array.Expressions
             : call.Arguments.Skip(1).ToList();
+        // A format .NET cannot read, or an item without its argument, fails as it
+        // does there, with its FormatException.
+        _ = string.Format(
+            CultureInfo.InvariantCulture,
+            format,
+            new object?[arguments.Count]
+        );
         List<SqlExpression> parts = [];
         StringBuilder literal = new();
         for (int index = 0; index < format.Length; index++)
@@ -360,7 +406,8 @@ internal sealed partial class Translator
         );
     }
 
-    // Without characters, Trim removes every white-space character, BTRIM only spaces.
+    // Without characters, or with a null or an empty array of them, Trim removes
+    // every white-space character, BTRIM only spaces.
     private SqlFunction Trimmed(string name, MethodCallExpression call)
     {
         List<SqlExpression> arguments =
@@ -368,7 +415,8 @@ internal sealed partial class Translator
             Sql(call.Object!),
             .. call
                 .Arguments.Where(argument =>
-                    argument is not ConstantExpression { Value: char[] { Length: 0 } }
+                    argument
+                        is not ConstantExpression { Value: null or char[] { Length: 0 } }
                 )
                 .Select(argument =>
                     argument is ConstantExpression { Value: char[] characters }
@@ -381,6 +429,29 @@ internal sealed partial class Translator
             arguments.Add(Text(WhiteSpace));
         }
         return new SqlFunction(name, arguments, call.Type);
+    }
+
+    // A null replacement removes the text, as an empty one does, where REPLACE
+    // would be NULL.
+    private SqlFunction Replaced(MethodCallExpression call)
+    {
+        SqlExpression replacement = Sql(call.Arguments[1]);
+        return new SqlFunction(
+            "REPLACE",
+            [
+                Sql(call.Object!),
+                Sql(call.Arguments[0]),
+                IsNull(replacement) ? Text(string.Empty)
+                : replacement.Nullable
+                    ? new SqlFunction(
+                        "COALESCE",
+                        [replacement, Text(string.Empty)],
+                        typeof(string)
+                    )
+                : replacement,
+            ],
+            call.Type
+        );
     }
 
     private static SqlFunction Substring(
@@ -651,10 +722,11 @@ internal sealed partial class Translator
                 arguments,
                 call.Type
             ),
-            nameof(Math.Clamp) => new SqlFunction(
-                "LEAST",
-                [new SqlFunction("GREATEST", arguments[..2], call.Type), arguments[2]],
-                call.Type
+            nameof(Math.Clamp) => Clamped(arguments, call.Type),
+            nameof(Math.Max) or nameof(Math.Min) when IsFloating(call.Type) => Extreme(
+                name == nameof(Math.Max),
+                arguments[0],
+                arguments[1]
             ),
             nameof(Math.BigMul) when call.Arguments[0].Type == typeof(int) => Calculate(
                 "*",
@@ -726,7 +798,7 @@ internal sealed partial class Translator
     private SqlExpression Ticked(MethodCallExpression call)
     {
         return call.Arguments[0] is not ConstantExpression { Value: long ticks }
-                ? Calculate("+", Sql(call.Object!), Microseconds(Sql(call.Arguments[0])))
+                ? Calculate("+", Sql(call.Object!), Span(Sql(call.Arguments[0])))
             : ticks % TimeSpan.TicksPerMicrosecond == 0
                 ? Shifted(
                     Sql(call.Object!),
@@ -778,7 +850,8 @@ internal sealed partial class Translator
     private const string DatePattern = "MM/DD/YYYY";
 
     // Parsing is a cast from text in PostgreSQL's input syntax, which the invariant
-    // culture reads as well; the current culture may not.
+    // culture reads as well; the current culture may not. The syntax has spellings
+    // .NET does not read, which a number and a Boolean are kept from (Strict).
     private SqlExpression Parsed(MethodCallExpression call)
     {
         Type type = call.Type;
@@ -803,12 +876,73 @@ internal sealed partial class Translator
             Castable(styles);
         }
         SqlExpression text = Sql(call.Arguments[0]);
-        return target is not null ? new SqlCast(text, target, type)
+        return target is not null
+                ? new SqlCast(
+                    Strict(
+                        text,
+                        type,
+                        options.Select(Styles).OfType<NumberStyles>().FirstOrDefault()
+                    ),
+                    target,
+                    type
+                )
             : type == typeof(DateOnly) ? ParsedDate(text)
             : ParsedMoment(
                 text,
                 options.Select(Styles).OfType<DateTimeStyles>().Any(IsUniversal)
             );
+    }
+
+    // PostgreSQL reads more spellings of a number and of a Boolean than .NET does:
+    // 0x1A, 0o17, 0b11 and 1_000 as integers, 1e3 as a numeric whatever the style,
+    // inf, and t, yes, on and 1 as TRUE. A text that is not written as .NET reads
+    // it is given a character no spelling has, so that the cast fails on it as
+    // Parse throws; the cast reads what is left.
+    private static SqlExpression Strict(
+        SqlExpression text,
+        Type type,
+        NumberStyles styles
+    )
+    {
+        if (!ScalarTypes.IsNumber(type) && type != typeof(bool))
+        {
+            return text;
+        }
+        NumberStyles read =
+            styles != NumberStyles.None ? styles
+            : type == typeof(decimal) ? NumberStyles.Number
+            : IsFloating(type) ? NumberStyles.Float
+            : NumberStyles.Integer;
+        bool fractional = Fractional.Contains(type);
+        string digits =
+            fractional && (read & NumberStyles.AllowDecimalPoint) != 0
+                ? "([0-9]+\\.?[0-9]*|\\.[0-9]+)"
+                : "[0-9]+";
+        string exponent =
+            fractional && (read & NumberStyles.AllowExponent) != 0
+                ? "([eE][+-]?[0-9]+)?"
+                : string.Empty;
+        string number = digits + exponent;
+        string spelling =
+            type == typeof(bool) ? "(true|false)"
+            : IsFloating(type) ? $"[+-]?({number}|nan|infinity)"
+            : "[+-]?" + number;
+        List<SqlExpression> arguments =
+        [
+            text,
+            Text($"^(?!\\s*{spelling}\\s*$)"),
+            Text("?"),
+        ];
+        if (type == typeof(bool) || IsFloating(type))
+        {
+            arguments.Add(Text("i"));
+        }
+        return new SqlFunction(
+            "REGEXP_REPLACE",
+            arguments,
+            typeof(string),
+            text.Nullable
+        );
     }
 
     // A text without a zone is read as UTC only when the style says so and keeps
@@ -828,13 +962,37 @@ internal sealed partial class Translator
             );
     }
 
+    // The invariant culture also reads a date that starts with its four-digit
+    // year, as ISO 8601 writes it, and a time after a T.
+    private const string IsoDatePattern = "YYYY-MM-DD";
+
+    private const string IsoDate = "[0-9]{4}[-/.][0-9]{1,2}[-/.][0-9]{1,2}";
+
+    private const string IsoTime = "([T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]{1,6})?)?)?";
+
     private static SqlFunction ParsedDate(SqlExpression text)
     {
         return new SqlFunction(
             "TO_DATE",
-            [text, Text(DatePattern)],
+            [text, Pattern(text, IsoDate, IsoDatePattern, DatePattern)],
             typeof(DateOnly),
             text.Nullable
+        );
+    }
+
+    // The pattern a text is read by: that of ISO 8601 for a text written so, and
+    // the invariant one for any other, which fails on what it does not read.
+    private static SqlCase Pattern(
+        SqlExpression text,
+        string written,
+        string iso,
+        string invariant
+    )
+    {
+        return new SqlCase(
+            [new SqlWhen(Compare("~", text, Text($"^\\s*{written}\\s*$")), Text(iso))],
+            Text(invariant),
+            typeof(string)
         );
     }
 
@@ -857,7 +1015,12 @@ internal sealed partial class Translator
                     typeof(string),
                     text.Nullable
                 ),
-                Text("TZH " + DatePattern + " HH24:MI:SS.US"),
+                Pattern(
+                    text,
+                    IsoDate + IsoTime,
+                    "TZH " + IsoDatePattern + "\"T\"HH24:MI:SS.US",
+                    "TZH " + DatePattern + " HH24:MI:SS.US"
+                ),
             ],
             typeof(DateTime),
             text.Nullable

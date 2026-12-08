@@ -234,15 +234,8 @@ internal sealed partial class Translator
                     Calculate("+", depth, Integer(1))
                 ),
             ],
-            new SqlCast(
-                new SqlFragment(
-                    "(SELECT "
-                        + SqlLiteral.Render(
-                            $"WITH RECURSIVE: a row deeper than the maximum depth of {limit}"
-                        )
-                        + ")",
-                    typeof(string)
-                ),
+            Failure(
+                $"WITH RECURSIVE: a row deeper than the maximum depth of {limit}",
                 "bigint",
                 typeof(long)
             ),
