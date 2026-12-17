@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Linq.Expressions.Translation.PostgreSql.Tests.Markers;
 
 // PostgreSqlCollation.C marks COLLATE "C", the order of code points, wherever a
@@ -530,6 +532,35 @@ public sealed record CollationTests
         );
     }
 
+    // #182: the separator is an argument of STRING_AGG beside the collated values;
+    // with a collation of its own it is collated too.
+    [Fact]
+    public void JoinsDistinctValuesOfGroupWithDecodedSeparatorInCodePointOrder()
+    {
+        Expression query = Attachments
+            .GroupBy(a => a.Content)
+            .Select(g =>
+                string.Join(
+                    Encoding.UTF8.GetString(g.Key),
+                    g.Select(a => a.Name)
+                        .Distinct()
+                        .OrderBy(n => n, PostgreSqlCollation.C)
+                )
+            )
+            .Expression;
+
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT COALESCE(STRING_AGG(DISTINCT t0."Name" COLLATE "C", CONVERT_FROM(t0."Content", 'UTF8') COLLATE "default" COLLATE "C" ORDER BY t0."Name" COLLATE "C"), '') COLLATE "default"
+                FROM "Attachment" AS t0
+                GROUP BY t0."Content"
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
+    }
+
     [Fact]
     public void JoinsSubqueryOrderedByCodePoints()
     {
@@ -570,6 +601,61 @@ public sealed record CollationTests
                 SELECT t0."Id"
                 FROM "Customer" AS t0
                 WHERE t0."Name" COLLATE "C" > t0."Region"
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
+    }
+
+    // #182: an extreme in the "C" collation is given the collation of the database
+    // back explicitly, which PostgreSQL does not let meet the explicit "C" of the
+    // other side: on the right of a comparison it is collated too.
+    [Fact]
+    public void ComparesWithTheLeastOfAGroupOnTheRightByCodePoints()
+    {
+        Expression query = Orders
+            .GroupBy(o => o.CustomerId)
+            .Where(g =>
+                PostgreSqlCollation.C.Compare(
+                    "B",
+                    g.Select(o => o.Number).Min(PostgreSqlCollation.C)
+                ) < 0
+            )
+            .Select(g => g.Key)
+            .Expression;
+
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT t0."CustomerId"
+                FROM "Order" AS t0
+                GROUP BY t0."CustomerId"
+                HAVING 'B' COLLATE "C" < MIN(t0."Number" COLLATE "C") COLLATE "default" COLLATE "C"
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
+    }
+
+    [Fact]
+    public void EquatesWithTheGreatestOfAnArrayOnTheRightByCodePoints()
+    {
+        Expression query = Orders
+            .Where(o =>
+                PostgreSqlCollation.C.Compare(
+                    o.Number,
+                    new[] { o.Note, "C" }.Max(PostgreSqlCollation.C)
+                ) == 0
+            )
+            .Select(o => o.Id)
+            .Expression;
+
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT t0."Id"
+                FROM "Order" AS t0
+                WHERE t0."Number" COLLATE "C" = GREATEST(t0."Note" COLLATE "C", 'C' COLLATE "C") COLLATE "default" COLLATE "C"
                 """
             ),
             new PostgreSqlQuery(query).TextValue

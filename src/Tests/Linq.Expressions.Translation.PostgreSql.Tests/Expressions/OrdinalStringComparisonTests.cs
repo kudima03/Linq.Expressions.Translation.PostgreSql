@@ -1,4 +1,5 @@
 #pragma warning disable CA2251 // the comparison of CompareOrdinal with 0 is under test
+using System.Text;
 
 namespace Linq.Expressions.Translation.PostgreSql.Tests.Expressions;
 
@@ -392,6 +393,77 @@ public sealed record OrdinalStringComparisonTests
             new PostgreSqlQuery(query).TextValue
         );
         Assert.Contains("CompareOrdinal", exception.Message, StringComparison.Ordinal);
+    }
+
+    // #182: the extreme of an ordinal order is restored to the collation of the
+    // database explicitly; on the right of a comparison it is collated too.
+    [Fact]
+    public void ComparesWithTheLeastOfAnArrayOnTheRightOrdinally()
+    {
+        Expression query = Orders
+            .Where(o =>
+                string.CompareOrdinal(
+                    "B",
+                    new[] { o.Number, "C" }.Min(StringComparer.Ordinal)
+                ) < 0
+            )
+            .Select(o => o.Id)
+            .Expression;
+
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT t0."Id"
+                FROM "Order" AS t0
+                WHERE 'B' COLLATE "C" < REGEXP_REPLACE(REGEXP_REPLACE(LEAST(REGEXP_REPLACE(t0."Number", '([\U00010000-\U0010FFFF])', E'\ud7ff\\1', 'g') COLLATE "C", 'C' COLLATE "C"), E'\ud7ff([\\U00010000-\\U0010FFFF])', '\1', 'g') COLLATE "default", '([\U00010000-\U0010FFFF])', E'\ud7ff\\1', 'g') COLLATE "C"
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
+    }
+
+    [Fact]
+    public void EquatesWithDecodedTextOrdinally()
+    {
+        Expression query = Attachments
+            .Where(a =>
+                string.CompareOrdinal(a.Name, Encoding.UTF8.GetString(a.Content)) != 0
+            )
+            .Select(a => a.Id)
+            .Expression;
+
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT t0."Id"
+                FROM "Attachment" AS t0
+                WHERE t0."Name" COLLATE "C" <> CONVERT_FROM(t0."Content", 'UTF8') COLLATE "default" COLLATE "C"
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
+    }
+
+    [Fact]
+    public void ComparesWithDecodedTextOrdinally()
+    {
+        Expression query = Attachments
+            .Where(a =>
+                string.CompareOrdinal(a.Name, Encoding.UTF8.GetString(a.Content)) > 0
+            )
+            .Select(a => a.Id)
+            .Expression;
+
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT t0."Id"
+                FROM "Attachment" AS t0
+                WHERE REGEXP_REPLACE(t0."Name", '([\U00010000-\U0010FFFF])', E'\ud7ff\\1', 'g') COLLATE "C" > REGEXP_REPLACE(CONVERT_FROM(t0."Content", 'UTF8') COLLATE "default", '([\U00010000-\U0010FFFF])', E'\ud7ff\\1', 'g') COLLATE "C"
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
     }
 
     // #133: a constant is compared as its key too, U+D7FF before a character above

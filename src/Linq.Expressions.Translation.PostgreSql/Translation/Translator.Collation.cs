@@ -90,6 +90,17 @@ internal sealed partial class Translator
             );
     }
 
+    // The other side of a comparison, or the separator of a join, whose first side
+    // is collated: it takes that collation, unless a collation is written in it, as
+    // in an extreme restored to "default", which PostgreSQL does not let meet the
+    // first as two explicit ones. It is then collated too.
+    private static SqlExpression Collated(SqlExpression text)
+    {
+        return text.Any(operand => operand is SqlCollation)
+            ? new SqlCollation(text)
+            : text;
+    }
+
     private static SqlFunction Replaced(
         SqlExpression text,
         SqlExpression pattern,
@@ -154,7 +165,7 @@ internal sealed partial class Translator
             symbol,
             SqlBinaryKind.Comparison,
             Keyed(left, order),
-            Key(right, order),
+            Collated(Key(right, order)),
             typeof(bool),
             left.Nullable || right.Nullable
         );

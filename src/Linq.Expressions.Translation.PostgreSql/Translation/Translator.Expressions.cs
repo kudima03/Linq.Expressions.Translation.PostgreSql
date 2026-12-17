@@ -524,7 +524,7 @@ internal sealed partial class Translator
         {
             return Equated(
                 new SqlCollation(Sql(ordinal.Arguments[0])),
-                Sql(ordinal.Arguments[1]),
+                Collated(Sql(ordinal.Arguments[1])),
                 negated,
                 IsCorrelation(ordinal.Arguments[0], ordinal.Arguments[1])
             );

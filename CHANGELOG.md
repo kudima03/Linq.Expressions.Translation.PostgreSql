@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- An ordinal comparison (`string.CompareOrdinal`, `StringComparer.Ordinal`, `PostgreSqlCollation.C.Compare`) with an ordinal `Min`, `Max` or the extreme of an array (`LEAST`, `GREATEST`) on its right, or with `Encoding.UTF8.GetString`, failed with `42P21: collation mismatch between explicit collations "C" and "default"`: the right side kept the explicit collation of the database it is read back in, beside the explicit `"C"` of the left side. It is collated too, `'B' COLLATE "C" < MIN(t0."Number" COLLATE "C") COLLATE "default" COLLATE "C"`, and so is such a separator of `string.Join` beside the distinct values joined in an ordinal order (#182).
+
 ## [0.1.0-preview.0.11.2] - 2026-12-08
 
 ### Added
