@@ -208,10 +208,7 @@ public sealed class StatementIssueSemanticsTests(Database database)
 
     // ERROR: column "t0.Quantity" must appear in the GROUP BY clause or be used in an
     // aggregate function.
-    [Fact(
-        Skip = "#178: A conditional group key read in an else branch is "
-            + "flattened into the outer CASE, which no longer matches GROUP BY."
-    )]
+    [Fact]
     public void ReadsAConditionalGroupKeyInTheElseBranchOfAConditional()
     {
         database.AssertSameRows(
@@ -228,6 +225,24 @@ public sealed class StatementIssueSemanticsTests(Database database)
             Orders
                 .GroupBy(o => o.Quantity == 5 ? null : (int?)o.Quantity)
                 .Select(g => new { Value = g.Key == 1 ? g.Key : null })
+        );
+    }
+
+    // ERROR: column "t0.PaidAt" must appear in the GROUP BY clause or be used in an
+    // aggregate function: the instant was read through the key.
+    [Fact]
+    public void ReadsAUtcGroupKeyAsAnInstant()
+    {
+        database.AssertSameRows(
+            Orders
+                .Where(o => o.PaidAt != null)
+                .GroupBy(o => o.PaidAt!.Value.UtcDateTime)
+                .Select(g => new
+                {
+                    g.Key,
+                    Offset = (DateTimeOffset)g.Key,
+                    Count = g.Count(),
+                })
         );
     }
 

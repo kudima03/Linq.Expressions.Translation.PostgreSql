@@ -437,6 +437,26 @@ public sealed record ConditionalTests
     }
 
     [Fact]
+    public void ReadsConditionalGroupKeyInElseBranchWhole()
+    {
+        Expression query = Orders
+            .GroupBy(o => o.Quantity == 5 ? null : (int?)o.Quantity)
+            .Select(g => g.Key == 1 ? null : g.Key)
+            .Expression;
+
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT CASE WHEN CASE WHEN t0."Quantity" = 5 THEN NULL ELSE t0."Quantity" END IS NOT DISTINCT FROM 1 THEN NULL ELSE CASE WHEN t0."Quantity" = 5 THEN NULL ELSE t0."Quantity" END END
+                FROM "Order" AS t0
+                GROUP BY CASE WHEN t0."Quantity" = 5 THEN NULL ELSE t0."Quantity" END
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
+    }
+
+    [Fact]
     public void SumsConditionalValue()
     {
         Expression query = Orders.Executed(q => q.Sum(o => o.IsPaid ? o.Total : 0m));

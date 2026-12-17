@@ -23,10 +23,12 @@ internal sealed partial class Translator
     }
 
     // The instant a Utc timestamp stands for; one that was taken from an instant is
-    // that instant.
-    private static SqlExpression Instant(SqlExpression value, Type type)
+    // that instant, unless it is a key of GROUP BY, which has no instant but itself.
+    private SqlExpression Instant(SqlExpression value, Type type)
     {
-        return value is SqlUtc { Operand: SqlBinary { Symbol: "AT TIME ZONE" } zoned }
+        return
+            value is SqlUtc { Operand: SqlBinary { Symbol: "AT TIME ZONE" } zoned }
+            && !_keys.Contains(value)
             ? zoned.Left
             : Zoned(value, type);
     }
@@ -40,7 +42,7 @@ internal sealed partial class Translator
 
     // The columns of the result are read by the client: a Utc DateTime as an instant.
     // The sides of a set operation yield one column, so they have to agree.
-    private static void Read(SqlQuery query, IReadOnlyList<SqlKind> kinds)
+    private void Read(SqlQuery query, IReadOnlyList<SqlKind> kinds)
     {
         if (kinds.Contains(SqlKind.Mixed))
         {
