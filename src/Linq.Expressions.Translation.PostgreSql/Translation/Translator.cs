@@ -739,10 +739,41 @@ internal sealed partial class Translator
 
     private Shape Bind(LambdaExpression lambda, params Shape[] shapes)
     {
-        for (int index = 0; index < shapes.Length; index++)
+        return Scoped(
+            lambda,
+            [.. shapes.Select(shape => new Binding(shape, lambda))],
+            () => Shape(lambda.Body)
+        );
+    }
+
+    // A tree may declare one parameter in a lambda and in a lambda nested in it,
+    // which hides the outer one until it ends: the binding of the outer lambda is
+    // restored after the body of the nested one. Any other binding is kept once the
+    // body is translated, as what it yields may read its parameters later: the
+    // group of a GroupJoin is filtered by its Where when it is aggregated.
+    private T Scoped<T>(LambdaExpression lambda, Binding[] bindings, Func<T> body)
+    {
+        Binding?[] hidden = new Binding?[bindings.Length];
+        for (int index = 0; index < bindings.Length; index++)
         {
-            _bindings[lambda.Parameters[index]] = new Binding(shapes[index], lambda);
+            ParameterExpression parameter = lambda.Parameters[index];
+            if (
+                _bindings.TryGetValue(parameter, out Binding? outer)
+                && outer.Scope != lambda
+            )
+            {
+                hidden[index] = outer;
+            }
+            _bindings[parameter] = bindings[index];
         }
-        return Shape(lambda.Body);
+        T result = body();
+        for (int index = 0; index < bindings.Length; index++)
+        {
+            if (hidden[index] is Binding outer)
+            {
+                _bindings[lambda.Parameters[index]] = outer;
+            }
+        }
+        return result;
     }
 }

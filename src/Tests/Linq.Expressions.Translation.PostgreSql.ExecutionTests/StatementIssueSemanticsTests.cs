@@ -422,11 +422,7 @@ public sealed class StatementIssueSemanticsTests(Database database)
 
     // ERROR: missing FROM-clause entry for table "t1": the column read from the
     // outer row after the subquery takes the alias of the subquery.
-    [Fact(
-        Skip = "#181: A column of the outer row read after a subquery of the "
-            + "same query through the same parameter takes the alias of the "
-            + "subquery."
-    )]
+    [Fact]
     public void ReadsOneQueryAsRowsAndByAnOrderedFirstThroughOneParameter()
     {
         IQueryable<int> sums = Orders.Select(o => o.Quantity + 0);
@@ -439,6 +435,93 @@ public sealed class StatementIssueSemanticsTests(Database database)
                     Value = s,
                 })
             )
+        );
+    }
+
+    // ERROR: missing FROM-clause entry for table "t1", the alias of the rows the
+    // collection of SelectMany was bound to.
+    [Fact]
+    public void ReadsOneQueryAsRowsAndFlattenedThroughOneParameter()
+    {
+        IQueryable<int> sums = Orders.Select(o => o.Quantity + 0);
+
+        database.AssertSameRows(
+            SharingParameter(
+                sums.Select(s => new
+                {
+                    Count = sums.SelectMany(y => sums.Where(z => z > y)).Count(),
+                    Value = s,
+                })
+            )
+        );
+    }
+
+    // The quantity of the outer row read after a lambda that declares the parameter
+    // of the outer row was taken for the quantity of each row of the window, the
+    // sum of all of them, as the lambda of Sum was taken to read no outer row.
+    [Fact]
+    public void SumsTheOuterRowAfterALambdaThatDeclaresItsParameter()
+    {
+        database.AssertSameRows(
+            SharingParameter(
+                Orders.Select(s => new
+                {
+                    s.Id,
+                    Sum = Orders
+                        .Select(o => o.Quantity)
+                        .Sum(q => Orders.Count(y => y.Id > 1) + s.Quantity),
+                })
+            )
+        );
+    }
+
+    // NotSupportedException: The expression node 'Parameter' is not supported: the
+    // level read after a nested recursion whose step declares its parameter.
+    [Fact]
+    public void WalksTheLevelAfterANestedStepThatDeclaresItsParameter()
+    {
+        Expression<Func<IQueryable<int>, IQueryable<int>>> step = level =>
+            PostgreSqlRecursion
+                .WithRecursive(
+                    Employees.Select(x => x.Id),
+                    inner => inner.Where(x => x < 0)
+                )
+                .Join(Employees, id => id, e => e.Id, (id, e) => e)
+                .Join(level, e => e.ManagerId, id => id, (e, id) => e.Id);
+
+        database.AssertSameRows(
+            Trees.WithRecursive(
+                Employees.Where(e => e.ManagerId == null).Select(e => e.Id),
+                (Expression<Func<IQueryable<int>, IQueryable<int>>>)
+                    new ParameterSharing(step.Parameters[0]).Visit(step)
+            )
+        );
+    }
+
+    // The group of a GroupJoin is filtered when it is aggregated or flattened, after
+    // its selector: the outer row its filter reads stays bound.
+    [Fact]
+    public void FiltersTheGroupOfAGroupJoinByTheOuterRowAfterItsSelector()
+    {
+        database.AssertSameRows(
+            Customers
+                .GroupJoin(
+                    Orders,
+                    c => c.Id,
+                    o => o.CustomerId,
+                    (c, g) => new { c.Id, Orders = g.Where(o => o.Quantity > c.Id) }
+                )
+                .Select(x => new { x.Id, Count = x.Orders.Count() })
+        );
+        database.AssertSameRows(
+            Customers
+                .GroupJoin(
+                    Orders,
+                    c => c.Id,
+                    o => o.CustomerId,
+                    (c, g) => new { c.Id, Orders = g.Where(o => o.Quantity > c.Id) }
+                )
+                .SelectMany(x => x.Orders, (x, o) => new { x.Id, o.Quantity })
         );
     }
 

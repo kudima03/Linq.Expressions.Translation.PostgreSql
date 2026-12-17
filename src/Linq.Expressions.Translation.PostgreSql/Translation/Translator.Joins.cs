@@ -48,7 +48,6 @@ internal sealed partial class Translator
         }
         SelectQuery outer = Opened(Sourced(source));
         Binding binding = new(outer.Shape, collection);
-        _bindings[collection.Parameters[0]] = binding;
         Expression body = collection.Body;
         MethodCallExpression? padding = body as MethodCallExpression;
         if (padding is not { Method.Name: nameof(Queryable.DefaultIfEmpty) })
@@ -56,10 +55,14 @@ internal sealed partial class Translator
             padding = null;
         }
         Expression items = padding?.Arguments[0] ?? body;
-        Shape inner =
-            items.Type.IsAssignableTo(typeof(IQueryable)) || IsInMemory(items)
-                ? Flattened(outer, items, binding, padding)
-                : Flattened(outer, Shape(items), padding, call);
+        Shape inner = Scoped(
+            collection,
+            [binding],
+            () =>
+                items.Type.IsAssignableTo(typeof(IQueryable)) || IsInMemory(items)
+                    ? Flattened(outer, items, binding, padding)
+                    : Flattened(outer, Shape(items), padding, call)
+        );
         outer.Shape =
             call.Arguments.Count > 2
                 ? Bind(Lambda(call, 2, 2), outer.Shape, inner)

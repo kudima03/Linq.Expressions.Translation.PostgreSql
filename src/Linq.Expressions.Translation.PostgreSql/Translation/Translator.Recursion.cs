@@ -36,9 +36,19 @@ internal sealed partial class Translator
         {
             _aliases = aliases;
             level = new Level(name, seed.Shape, nullability);
+            // A step nested in another may declare its parameter, which it hides
+            // until it ends.
+            Level? hidden = _levels.GetValueOrDefault(step.Parameters[0]);
             _levels[step.Parameters[0]] = level;
             next = Stepped(Query(step.Body), level);
-            _ = _levels.Remove(step.Parameters[0]);
+            if (hidden is null)
+            {
+                _ = _levels.Remove(step.Parameters[0]);
+            }
+            else
+            {
+                _levels[step.Parameters[0]] = hidden;
+            }
             bool[] stepped =
             [
                 .. nullability.Zip(
