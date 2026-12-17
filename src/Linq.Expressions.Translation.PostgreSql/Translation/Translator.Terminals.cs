@@ -443,7 +443,12 @@ internal sealed partial class Translator
         SqlWindow? window = null
     )
     {
-        SqlExpression value = TypedNull(argument);
+        // A sum or a mean of integers is a bigint or a numeric whatever their type.
+        SqlExpression value =
+            name is nameof(Queryable.Sum) or nameof(Queryable.Average)
+            && Integral.Contains(ScalarTypes.Underlying(argument.Type))
+                ? TypedNull(argument)
+                : Declared(TypedNull(argument));
         Type result = ScalarTypes.Underlying(type);
         if (name == nameof(Queryable.Sum))
         {
@@ -570,6 +575,7 @@ internal sealed partial class Translator
     )
     {
         SelectQuery rows = Take(source, count);
+        Declare(rows);
         return new SqlScalarSubquery(
             Fallback(call) is Expression fallback
                 ? Defaulted(rows, Sql(fallback), call.Type, false)

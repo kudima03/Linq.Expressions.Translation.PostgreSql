@@ -16,6 +16,8 @@ internal sealed class SqlFunction(
         (Unifying.Contains(name) || name == "ABS")
         && arguments.Any(argument => argument.IsFitted);
 
+    public override bool IsLoose => Unifying.Contains(name) && IsLooseAmong(arguments);
+
     // One of the arguments, or the day of a DateTime, is of the kind it was.
     public override SqlKind TimeKind =>
         Unifying.Contains(name) ? KindOf(arguments)

@@ -260,7 +260,8 @@ public sealed record LiteralTests
     }
 
     // A whole double that no operand types is written with its point: as integers,
-    // the branches of the conditional would be divided as integers.
+    // the branches of the conditional would be divided as integers. A value of such
+    // literals alone is a numeric, exact where a double rounds, and is cast (#184).
     [Fact]
     public void RendersWholeDoublesWithTheirPointWhereNothingTypesThem()
     {
@@ -269,7 +270,7 @@ public sealed record LiteralTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CASE WHEN t0."IsPaid" THEN 7. ELSE 5. END / 2
+                SELECT CAST(CASE WHEN t0."IsPaid" THEN 7. ELSE 5. END AS double precision) / 2
                 FROM "Order" AS t0
                 """
             ),
