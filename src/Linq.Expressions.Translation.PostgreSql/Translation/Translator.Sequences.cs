@@ -126,7 +126,7 @@ internal sealed partial class Translator
             );
         }
         SqlExpression value = element is ScalarShape scalar
-            ? Declared(scalar.Value)
+            ? Argument(scalar.Value)
             : throw new NotSupportedException(
                 $"'{name}' of a group is translated for a single value only: select the value before {name}."
             );
@@ -464,7 +464,7 @@ internal sealed partial class Translator
                 "ARRAY_TO_STRING",
                 [
                     new SqlOccurrences(
-                        value,
+                        Argument(value),
                         group.Sequence,
                         group.Filter,
                         false,

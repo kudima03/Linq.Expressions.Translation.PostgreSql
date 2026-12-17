@@ -11,11 +11,7 @@ namespace Linq.Expressions.Translation.PostgreSql.ExecutionTests;
 [Collection(SharedDatabase.Name)]
 public sealed class StatementIssueSemanticsTests(Database database)
 {
-    // ERROR: operator does not exist: text + bigint.
-    [Fact(
-        Skip = "#177: A NULL read through an ordered First subquery has no "
-            + "type, a text to the addition."
-    )]
+    [Fact]
     public void AddsToANullReadByAnOrderedFirst()
     {
         database.AssertSameRows(
@@ -28,11 +24,7 @@ public sealed class StatementIssueSemanticsTests(Database database)
         );
     }
 
-    // ERROR: COALESCE types text and boolean cannot be matched.
-    [Fact(
-        Skip = "#177: A NULL read through an ordered First subquery has no "
-            + "type, a text to COALESCE."
-    )]
+    [Fact]
     public void CoalescesANullReadByAnOrderedFirst()
     {
         database.AssertSameRows(
@@ -45,11 +37,7 @@ public sealed class StatementIssueSemanticsTests(Database database)
         );
     }
 
-    // ERROR: operator does not exist: text = bigint.
-    [Fact(
-        Skip = "#177: A NULL read through an ordered First subquery has no "
-            + "type, a text to the comparison."
-    )]
+    [Fact]
     public void ComparesANullReadByAnOrderedFirst()
     {
         database.AssertSameRows(
@@ -74,8 +62,7 @@ public sealed class StatementIssueSemanticsTests(Database database)
         );
     }
 
-    // ERROR: function array_agg(unknown) is not unique.
-    [Fact(Skip = "#177: ARRAY_AGG of an untyped text constant is ambiguous.")]
+    [Fact]
     public void ReadsATextConstantAsTheFirstOfAnOrderedGroup()
     {
         database.AssertSameRows(
@@ -90,8 +77,7 @@ public sealed class StatementIssueSemanticsTests(Database database)
         );
     }
 
-    // ERROR: function array_agg(unknown) is not unique.
-    [Fact(Skip = "#177: ARRAY_AGG of an untyped NULL is ambiguous.")]
+    [Fact]
     public void ReadsANullConstantAsTheFirstOfAnOrderedGroup()
     {
         database.AssertSameRows(
@@ -120,11 +106,7 @@ public sealed class StatementIssueSemanticsTests(Database database)
         );
     }
 
-    // ERROR: could not determine polymorphic type because input has type unknown.
-    [Fact(
-        Skip = "#177: LEAD of an untyped text constant without a default has no "
-            + "type."
-    )]
+    [Fact]
     public void LeadsATextConstantWithoutADefault()
     {
         database.AssertSameRows(
@@ -158,11 +140,7 @@ public sealed class StatementIssueSemanticsTests(Database database)
         );
     }
 
-    // ERROR: operator is not unique: unknown - unknown.
-    [Fact(
-        Skip = "#177: A group key that is a null constant is written as an "
-            + "untyped NULL."
-    )]
+    [Fact]
     public void SubtractsAGroupKeyThatIsANullConstant()
     {
         database.AssertSameRows(
@@ -180,11 +158,7 @@ public sealed class StatementIssueSemanticsTests(Database database)
         );
     }
 
-    // ERROR: EXCEPT types text and integer cannot be matched.
-    [Fact(
-        Skip = "#177: An untyped NULL column of a paged DISTINCT ON side is a "
-            + "text to EXCEPT."
-    )]
+    [Fact]
     public void SubtractsFromAPagedDistinctQueryWithANullColumn()
     {
         database.AssertSameRows(
@@ -922,6 +896,152 @@ public sealed class StatementIssueSemanticsTests(Database database)
                     Product = g.Max(o => 0.1) * 3.0,
                     Exact = g.Max(o => 0.1) * 3.0 == 0.3,
                 })
+        );
+    }
+
+    [Fact]
+    public void JoinsTheDistinctValuesOfATextConstantOfAGroup()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.CustomerId)
+                .Select(g => new
+                {
+                    g.Key,
+                    Joined = string.Join(
+                        ",",
+                        g.OrderBy(o => o.Id).Select(o => "x").Distinct()
+                    ),
+                })
+        );
+    }
+
+    [Fact]
+    public void ReadsACharConstantAsTheFirstOfAGroup()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.CustomerId)
+                .Select(g => new
+                {
+                    g.Key,
+                    First = g.OrderBy(o => o.Id).Select(o => 'c').First(),
+                })
+        );
+    }
+
+    [Fact]
+    public void ReadsANullConstantAsTheLastOfAGroup()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.CustomerId)
+                .Select(g => new
+                {
+                    g.Key,
+                    Last = g.OrderBy(o => o.Id).Select(o => (bool?)null).LastOrDefault(),
+                })
+        );
+    }
+
+    [Fact]
+    public void FindsAValueAmongNullConstants()
+    {
+        database.AssertSameRows(
+            Orders.Select(o => new
+            {
+                o.Id,
+                Found = Orders.Select(x => (int?)null).Contains(o.Quantity),
+            })
+        );
+    }
+
+    [Fact]
+    public void AddsToANullColumnOfAPagedDistinctQuery()
+    {
+        database.AssertSameRows(
+            Orders
+                .Select(o => new { N = (int?)null, o.Id })
+                .Distinct()
+                .OrderBy(x => x.Id)
+                .Skip(1)
+                .Select(x => new { x.Id, Sum = x.N + 1 })
+        );
+    }
+
+    [Fact]
+    public void AddsToADistinctNullConstant()
+    {
+        database.AssertSameRows(
+            Orders.Select(o => (int?)null).Distinct().Select(x => x + 1)
+        );
+    }
+
+    [Fact]
+    public void AddsToANullColumnOfALateralQuery()
+    {
+        database.AssertSameRows(
+            Customers
+                .SelectMany(c =>
+                    Orders
+                        .Where(o => o.CustomerId == c.Id)
+                        .Select(o => new { N = (int?)null, o.Id })
+                        .Take(1)
+                )
+                .Select(x => new { x.Id, Sum = x.N + 1 })
+        );
+    }
+
+    [Fact]
+    public void SumsANullColumnOfAJoinedGroup()
+    {
+        database.AssertSameRows(
+            Customers.GroupJoin(
+                Orders.Select(o => new { o.CustomerId, N = (int?)null }).Distinct(),
+                c => c.Id,
+                x => x.CustomerId,
+                (c, xs) => new { c.Id, Sum = xs.Sum(x => x.N) }
+            )
+        );
+    }
+
+    [Fact]
+    public void AddsToANullColumnOfAJoinedPagedQuery()
+    {
+        database.AssertSameRows(
+            Orders
+                .Select(o => new { N = (int?)null, o.Id })
+                .OrderBy(x => x.Id)
+                .Take(3)
+                .Join(
+                    Orders,
+                    x => x.Id,
+                    o => o.Id,
+                    (x, o) => new { o.Id, Sum = x.N + o.Quantity }
+                )
+        );
+    }
+
+    [Fact]
+    public void AddsToNullConstantsOfConcatenatedQueries()
+    {
+        database.AssertSameRows(
+            Orders
+                .Select(o => new { N = (decimal?)null, o.Id })
+                .Concat(Orders.Select(o => new { N = (decimal?)null, o.Id }))
+                .Select(x => new { x.Id, Sum = x.N + 1m })
+        );
+    }
+
+    [Fact]
+    public void MultipliesNullConstantsOfConcatenatedPagedQueries()
+    {
+        database.AssertSameRows(
+            Orders
+                .Select(o => (int?)null)
+                .Take(3)
+                .Concat(Orders.Select(o => (int?)null).Take(2))
+                .Select(x => x * 2)
         );
     }
 

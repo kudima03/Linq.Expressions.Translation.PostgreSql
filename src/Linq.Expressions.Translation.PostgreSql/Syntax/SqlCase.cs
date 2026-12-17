@@ -22,9 +22,9 @@ internal sealed class SqlCase(
     public override SqlKind TimeKind =>
         KindOf([.. Whens.Select(branch => branch.Result), Otherwise]);
 
-    // One of loose values, or NULL, has the type of their literals.
+    // One of loose values has the type of their literals.
     public override bool IsLoose =>
-        IsLooseAmong([.. Whens.Select(branch => branch.Result), Otherwise]);
+        Otherwise.IsLoose && Whens.All(branch => branch.Result.IsLoose);
 
     public IReadOnlyList<SqlWhen> Whens { get; } = whens;
 
