@@ -511,14 +511,24 @@ public sealed record AdditionalExpressionSemanticsTests
         );
     }
 
+    // #183: the negation fails where a row reaches it, as the integer negation of
+    // PostgreSQL does.
     [Fact]
-    public void RejectsCheckedNegationOfIntegerMinimum()
+    public void DefersCheckedNegationOfIntegerMinimum()
     {
         int minimum = int.MinValue;
 
         Expression query = Orders.Select(o => checked(-minimum)).Expression;
 
-        _ = Assert.Throws<OverflowException>(() => new PostgreSqlQuery(query).TextValue);
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT -(SELECT -2147483648)
+                FROM "Order" AS t0
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
     }
 
     [Fact]

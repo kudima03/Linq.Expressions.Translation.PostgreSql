@@ -81,7 +81,7 @@ public sealed record DeferredPredicateTests
         );
     }
 
-    // Only the conjuncts before the failing one guard it.
+    // The conjuncts before the failing one guard it, and so does the filter before.
     [Fact]
     public void GuardsFailingOperandAfterEarlierConjuncts()
     {
@@ -99,7 +99,7 @@ public sealed record DeferredPredicateTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE t0."IsPaid" AND CASE WHEN (t0."Quantity" > 1) AND (t0."Id" < 0) THEN ((SELECT 1) / 0) > 0 ELSE FALSE END
+                WHERE CASE WHEN t0."IsPaid" THEN CASE WHEN (t0."Quantity" > 1) AND (t0."Id" < 0) THEN ((SELECT 1) / 0) > 0 ELSE FALSE END ELSE FALSE END
                 """
             ),
             new PostgreSqlQuery(query).TextValue

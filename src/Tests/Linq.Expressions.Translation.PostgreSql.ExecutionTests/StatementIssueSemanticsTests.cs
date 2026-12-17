@@ -680,11 +680,7 @@ public sealed class StatementIssueSemanticsTests(Database database)
         );
     }
 
-    // DivideByZeroException while the statement is written.
-    [Fact(
-        Skip = "#183: A division of constants by zero in a projection throws "
-            + "while the statement is written."
-    )]
+    [Fact]
     public void ProjectsADivisionOfConstantsByZeroThatNoRowReaches()
     {
         database.AssertSameResult(
@@ -698,11 +694,7 @@ public sealed class StatementIssueSemanticsTests(Database database)
         );
     }
 
-    // OverflowException while the statement is written.
-    [Fact(
-        Skip = "#183: A checked overflow of constants in a projection throws "
-            + "while the statement is written."
-    )]
+    [Fact]
     public void ProjectsACheckedOverflowOfConstantsThatNoRowReaches()
     {
         database.AssertSameResult(
@@ -718,6 +710,49 @@ public sealed class StatementIssueSemanticsTests(Database database)
                         )
                     )
                     .FirstOrDefault()
+        );
+    }
+
+    [Fact]
+    public void ProjectsACheckedNegationOfTheIntegerMinimumThatNoRowReaches()
+    {
+        database.AssertSameResult(
+            Orders,
+            q =>
+                q.Where(o => o.Id == 99)
+                    .Select(
+                        Projected<int>(Expression.NegateChecked(Constant(int.MinValue)))
+                    )
+                    .FirstOrDefault()
+        );
+    }
+
+    [Fact]
+    public void FiltersByADivisionByZeroAfterAFilterNoRowPasses()
+    {
+        int one = 1;
+        int zero = 0;
+
+        database.AssertSameResult(
+            Orders,
+            q => q.Where(o => o.Id == 99).Where(o => (one / zero) > 0).Count()
+        );
+    }
+
+    [Fact]
+    public void CountsByADivisionByZeroAfterAFilterOfAGroupNoRowPasses()
+    {
+        int one = 1;
+        int zero = 0;
+
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.CustomerId)
+                .Select(g => new
+                {
+                    g.Key,
+                    Count = g.Where(o => o.Id == 99).Count(o => (one / zero) > 0),
+                })
         );
     }
 

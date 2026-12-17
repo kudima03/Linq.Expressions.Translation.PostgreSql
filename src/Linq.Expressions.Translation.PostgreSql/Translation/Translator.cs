@@ -69,9 +69,25 @@ internal sealed partial class Translator
             );
     }
 
+    // The conditions of consecutive filters. One that holds an operation left to the
+    // database to fail is tested only for the rows the earlier ones keep, as LINQ
+    // calls the predicates in turn: AND promises no order, and PostgreSQL tests a
+    // conjunct that reads no column before any row. CASE tests in order.
     private static SqlExpression And(SqlExpression? left, SqlExpression right)
     {
-        return left is null ? right : Logical("AND", left, right);
+        return left is null ? right
+            : IsDeferred(right)
+                ? new SqlCase(
+                    [new SqlWhen(left, right)],
+                    new SqlConstant(false, typeof(bool)),
+                    typeof(bool)
+                )
+            : Logical("AND", left, right);
+    }
+
+    private static bool IsDeferred(SqlExpression condition)
+    {
+        return condition.Any(value => value is SqlDeferred);
     }
 
     private static SqlBinary Logical(
