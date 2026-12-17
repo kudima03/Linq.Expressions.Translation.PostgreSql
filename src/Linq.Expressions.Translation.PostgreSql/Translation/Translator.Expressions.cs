@@ -767,7 +767,9 @@ internal sealed partial class Translator
             new SqlWhen(Sql(conditional.Test), Sql(conditional.IfTrue)),
         ];
         SqlExpression otherwise = Sql(conditional.IfFalse);
-        if (otherwise is SqlCase nested)
+        // A key of GROUP BY stays whole: its parts are columns of the rows, which
+        // PostgreSQL finds in no key of the group.
+        if (otherwise is SqlCase nested && !_keys.Contains(nested))
         {
             whens.AddRange(nested.Whens);
             otherwise = nested.Otherwise;

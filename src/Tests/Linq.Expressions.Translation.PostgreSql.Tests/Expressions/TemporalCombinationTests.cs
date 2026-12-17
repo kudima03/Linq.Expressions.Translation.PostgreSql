@@ -557,6 +557,27 @@ public sealed record TemporalCombinationTests
     }
 
     [Fact]
+    public void ReadsUtcGroupKeyAsInstantOfKey()
+    {
+        Expression query = Orders
+            .GroupBy(o => o.PaidAt!.Value.UtcDateTime)
+            .Select(g => new { g.Key, Offset = (DateTimeOffset)g.Key })
+            .Expression;
+
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT (t0."PaidAt" AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS "Key",
+                (t0."PaidAt" AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS "Offset"
+                FROM "Order" AS t0
+                GROUP BY t0."PaidAt" AT TIME ZONE 'UTC'
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
+    }
+
+    [Fact]
     public void SubstitutesMinimumDateTimeForMissingEarliest()
     {
         Expression query = Customers
