@@ -1238,4 +1238,32 @@ public sealed record SetOperationTests
             new PostgreSqlQuery(query).TextValue
         );
     }
+
+    // The sides of a set operation select as many columns: those without columns
+    // select a constant, which a side made distinct cannot do without.
+    [Fact]
+    public void ConcatenatesDistinctQueryOfNoColumns()
+    {
+        Expression query = Orders
+            .Select(o => new { })
+            .Distinct()
+            .Concat(Orders.Select(o => new { }))
+            .Executed(q => q.Count());
+
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT CAST(COUNT(*) AS integer)
+                FROM (
+                    SELECT DISTINCT 1
+                    FROM "Order" AS t0
+                    UNION ALL
+                    SELECT 1
+                    FROM "Order" AS t1
+                ) AS t2
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
+    }
 }

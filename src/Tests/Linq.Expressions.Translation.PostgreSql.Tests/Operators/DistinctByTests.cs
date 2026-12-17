@@ -547,6 +547,54 @@ public sealed record DistinctByTests
         );
     }
 
+    // PostgreSQL has no DISTINCT ON or DISTINCT without a column to select: a
+    // projection without columns selects a constant there.
+    [Fact]
+    public void CountsPagedDistinctByOfNoColumns()
+    {
+        Expression query = Orders
+            .Select(o => new { })
+            .DistinctBy(x => 5)
+            .Skip(2)
+            .Executed(q => q.Count());
+
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT CAST(COUNT(*) AS integer)
+                FROM (
+                    SELECT DISTINCT ON (CAST(1 AS integer)) 1
+                    FROM "Order" AS t0
+                    OFFSET 2
+                ) AS t1
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
+    }
+
+    [Fact]
+    public void CountsDistinctOfNoColumns()
+    {
+        Expression query = Orders
+            .Select(o => new { })
+            .Distinct()
+            .Executed(q => q.Count());
+
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT CAST(COUNT(*) AS integer)
+                FROM (
+                    SELECT DISTINCT 1
+                    FROM "Order" AS t0
+                ) AS t1
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
+    }
+
     [Fact]
     public void RejectsDistinctByWithComparer()
     {

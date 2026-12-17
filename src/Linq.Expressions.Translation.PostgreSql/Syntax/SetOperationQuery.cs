@@ -59,7 +59,14 @@ internal sealed class SetOperationQuery(
     {
         bool parenthesized = nested || query is SelectQuery { KeepsOrder: true };
         _ = writer.Append(parenthesized ? "(" : string.Empty);
-        query.Render(writer);
+        if (query is SelectQuery select)
+        {
+            select.Render(writer, true);
+        }
+        else
+        {
+            query.Render(writer);
+        }
         _ = writer.Append(parenthesized ? ")" : string.Empty);
     }
 }

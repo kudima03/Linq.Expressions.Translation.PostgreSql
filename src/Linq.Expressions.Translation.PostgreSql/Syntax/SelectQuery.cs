@@ -58,6 +58,15 @@ internal sealed class SelectQuery(SqlSource? from, Shape shape) : SqlQuery(shape
     // source that reads an earlier one.
     public override void Render(SqlWriter writer)
     {
+        Render(writer, false);
+    }
+
+    // PostgreSQL selects no column only without DISTINCT and DISTINCT ON, and the
+    // sides of a set operation select as many columns: a query without columns
+    // selects a constant there, which is the same on every row and on every side,
+    // so it keeps the rows they keep.
+    public void Render(SqlWriter writer, bool side)
+    {
         SqlWriter rows = writer.Part();
         Filtered(rows);
         _ = writer.Append(Distinct ? "SELECT DISTINCT " : "SELECT ");
@@ -70,7 +79,10 @@ internal sealed class SelectQuery(SqlSource? from, Shape shape) : SqlQuery(shape
         }
         List<ProjectionColumn> columns = [.. Shape.Columns(), .. Hidden];
         SqlWriter.Distinguish(columns.Select(column => column.Name).OfType<string>());
-        _ = writer.Join(columns, column => column.Render(writer));
+        _ =
+            columns.Count == 0 && (side || Distinct || DistinctOn is not null)
+                ? writer.Append("1")
+                : writer.Join(columns, column => column.Render(writer));
         Stack<SqlWriter> joins = [];
         foreach (SqlJoin join in Joins.AsEnumerable().Reverse())
         {
