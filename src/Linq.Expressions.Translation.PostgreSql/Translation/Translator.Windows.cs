@@ -203,10 +203,17 @@ internal sealed partial class Translator
 
         public HashSet<ParameterExpression> Found { get; } = [];
 
+        // A parameter is declared in the lambda that declares it: one of an
+        // enclosing lambda that a nested lambda declares too is free again after it.
         protected override Expression VisitLambda<T>(Expression<T> node)
         {
-            _declared.UnionWith(node.Parameters);
-            return base.VisitLambda(node);
+            List<ParameterExpression> declared =
+            [
+                .. node.Parameters.Where(_declared.Add),
+            ];
+            Expression visited = base.VisitLambda(node);
+            _declared.ExceptWith(declared);
+            return visited;
         }
 
         protected override Expression VisitParameter(ParameterExpression node)
