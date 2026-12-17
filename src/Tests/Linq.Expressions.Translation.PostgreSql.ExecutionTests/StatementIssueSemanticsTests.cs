@@ -310,10 +310,7 @@ public sealed class StatementIssueSemanticsTests(Database database)
     }
 
     // ERROR: syntax error at or near "FROM" (SELECT DISTINCT ON (..)  FROM).
-    [Fact(
-        Skip = "#180: DISTINCT ON over a projection of no columns is written "
-            + "with an empty select list."
-    )]
+    [Fact]
     public void CountsAPagedDistinctQueryOfNoColumns()
     {
         database.AssertSameResult(
@@ -323,10 +320,7 @@ public sealed class StatementIssueSemanticsTests(Database database)
     }
 
     // ERROR: syntax error at or near "FROM" (SELECT DISTINCT ON (..)  FROM).
-    [Fact(
-        Skip = "#180: DISTINCT ON over a projection of no columns is written "
-            + "with an empty select list."
-    )]
+    [Fact]
     public void CountsAPagedDistinctQueryOfNoColumnsInAProjection()
     {
         database.AssertSameRows(
@@ -339,15 +333,60 @@ public sealed class StatementIssueSemanticsTests(Database database)
     }
 
     // ERROR: syntax error at or near "FROM" (SELECT DISTINCT ON (..)  FROM).
-    [Fact(
-        Skip = "#180: DISTINCT ON over a projection of no columns is written "
-            + "with an empty select list."
-    )]
+    [Fact]
     public void CountsAPagedQueryOfNoColumnsDistinctByAColumn()
     {
         database.AssertSameResult(
             Orders,
             q => q.DistinctBy(o => o.Quantity).Select(o => new { }).Skip(2).Count()
+        );
+    }
+
+    // ERROR: syntax error at or near "FROM" (SELECT DISTINCT  FROM).
+    [Fact]
+    public void CountsADistinctQueryOfNoColumns()
+    {
+        database.AssertSameResult(Orders, q => q.Select(o => new { }).Distinct().Count());
+        database.AssertSameRows(
+            Customers.Select(c => new
+            {
+                c.Id,
+                Count = Orders
+                    .Where(o => o.CustomerId == c.Id)
+                    .Select(o => new { })
+                    .Distinct()
+                    .Count(),
+            })
+        );
+    }
+
+    // ERROR: syntax error at or near "FROM", or each UNION query must have the same
+    // number of columns.
+    [Fact]
+    public void CombinesADistinctQueryOfNoColumns()
+    {
+        database.AssertSameResult(
+            Orders,
+            q =>
+                q.Select(o => new { })
+                    .Distinct()
+                    .Concat(Orders.Select(o => new { }))
+                    .Count()
+        );
+        database.AssertSameResult(
+            Orders,
+            q =>
+                q.Select(o => new { })
+                    .DistinctBy(x => 5)
+                    .Union(Orders.Select(o => new { }))
+                    .Count()
+        );
+        database.AssertSameResult(
+            Orders,
+            q =>
+                q.Select(o => new { })
+                    .Intersect(Orders.Select(o => new { }).Distinct())
+                    .Count()
         );
     }
 
