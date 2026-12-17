@@ -9,6 +9,8 @@ internal sealed class SqlUnary(string symbol, SqlExpression operand, Type type)
 
     public override bool IsFitted => operand.IsFitted;
 
+    public override bool IsLoose => Symbol == "-" && operand.IsLoose;
+
     public string Symbol { get; } = symbol;
 
     public bool IsNegation => Symbol == "NOT ";

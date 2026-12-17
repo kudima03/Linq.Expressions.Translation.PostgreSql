@@ -147,7 +147,7 @@ internal sealed partial class Translator
         {
             ConstantExpression constant => new SqlConstant(constant.Value, constant.Type),
             DeferredConstant deferred => new SqlDeferred(
-                TypedNull(Node(deferred.Operand))
+                Declared(TypedNull(Node(deferred.Operand)))
             ),
             BinaryExpression binary => Binary(binary),
             UnaryExpression { NodeType: ExpressionType.ArrayLength } length => Length(
@@ -376,12 +376,16 @@ internal sealed partial class Translator
             return Ratio(Sql(binary.Left), Sql(binary.Right));
         }
         (string symbol, SqlBinaryKind kind) = Operator(binary);
+        bool shift =
+            binary.NodeType is ExpressionType.LeftShift or ExpressionType.RightShift;
         SqlExpression left = Sql(binary.Left);
-        SqlExpression right = binary.NodeType
-            is ExpressionType.LeftShift
-                or ExpressionType.RightShift
-            ? Masked(binary)
-            : Sql(binary.Right);
+        SqlExpression right = shift ? Masked(binary) : Sql(binary.Right);
+        // Loose operands give each other nothing but the types of their literals, and
+        // the count of a shift is an int whatever the value shifted.
+        if (left.IsLoose && (right.IsLoose || shift))
+        {
+            left = Declared(left);
+        }
         SqlBinary operation = new(
             symbol,
             kind,
@@ -795,5 +799,21 @@ internal sealed partial class Translator
     private static SqlExpression TypedNull(SqlExpression value)
     {
         return IsNull(value) ? Typed(value) : value;
+    }
+
+    // A loose value where nothing beside it gives it its type (the argument of an
+    // aggregate or of a window function, a column of a query another one reads, an
+    // operand of an operation on loose values only) is computed in the type of its
+    // literal: it is cast to its own, CAST(100000 AS bigint), CAST(0.1 AS double
+    // precision).
+    private static SqlExpression Declared(SqlExpression value)
+    {
+        return value.IsLoose
+            ? new SqlCast(
+                value,
+                ScalarTypes.Number(ScalarTypes.Underlying(value.Type)),
+                value.Type
+            )
+            : value;
     }
 }

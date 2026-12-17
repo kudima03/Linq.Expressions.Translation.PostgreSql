@@ -777,11 +777,7 @@ public sealed class StatementIssueSemanticsTests(Database database)
         );
     }
 
-    // ERROR: integer out of range.
-    [Fact(
-        Skip = "#184: A long group key constant is written as an integer "
-            + "literal and overflows."
-    )]
+    [Fact]
     public void MultipliesALongGroupKeyConstant()
     {
         database.AssertSameRows(
@@ -789,11 +785,7 @@ public sealed class StatementIssueSemanticsTests(Database database)
         );
     }
 
-    // ERROR: integer out of range.
-    [Fact(
-        Skip = "#184: A long constant column of a derived query is written as "
-            + "an integer literal and overflows."
-    )]
+    [Fact]
     public void MultipliesALongConstantColumnOfADerivedQuery()
     {
         database.AssertSameRows(
@@ -812,6 +804,124 @@ public sealed class StatementIssueSemanticsTests(Database database)
             Orders
                 .GroupBy(o => 1000L)
                 .Select(g => new { Product = g.Key * g.Key, Count = g.Key * g.Count() })
+        );
+    }
+
+    [Fact]
+    public void MultipliesALongConstantColumnOfADistinctQuery()
+    {
+        database.AssertSameRows(
+            Orders
+                .Select(o => new { K = 100000L, o.Id })
+                .DistinctBy(x => x.Id)
+                .OrderBy(x => x.Id)
+                .Skip(1)
+                .Select(x => new { x.Id, Product = x.K * x.K })
+        );
+    }
+
+    [Fact]
+    public void MultipliesLongConstantsReadByOrderedFirst()
+    {
+        database.AssertSameRows(
+            Orders.Select(o => new
+            {
+                o.Id,
+                Product = Orders.OrderBy(x => x.Id).Select(x => 100000L).First()
+                    * Orders.OrderBy(x => x.Id).Select(x => 100000L).First(),
+            })
+        );
+    }
+
+    [Fact]
+    public void MultipliesLongConstantsOfAGroup()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.CustomerId)
+                .Select(g => new
+                {
+                    g.Key,
+                    Greatest = g.Max(o => 100000L) * g.Max(o => 100000L),
+                    First = g.OrderBy(o => o.Id).Select(o => 100000L).First() * 100000L,
+                })
+        );
+    }
+
+    [Fact]
+    public void MultipliesConditionalsOfLongConstants()
+    {
+        database.AssertSameRows(
+            Orders.Select(o => new
+            {
+                o.Id,
+                Product = (o.IsPaid ? 100000L : 200000L) * (o.IsPaid ? 300000L : 400000L),
+            })
+        );
+    }
+
+    [Fact]
+    public void ShiftsALongGroupKeyConstant()
+    {
+        database.AssertSameRows(
+            Orders.GroupBy(o => 100000L).Select(g => new { Shifted = g.Key << 20 })
+        );
+    }
+
+    [Fact]
+    public void AddsUnsignedGroupKeyConstants()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => 2000000000u)
+                .Select(g => new { Sum = g.Key + g.Key, Product = (ulong)g.Key * g.Key })
+        );
+    }
+
+    [Fact]
+    public void MultipliesLongConstantsOfConcatenatedQueries()
+    {
+        database.AssertSameRows(
+            Orders
+                .Select(o => new { K = 100000L })
+                .Concat(Orders.Select(o => new { K = 200000L }))
+                .Select(x => new { Product = x.K * x.K })
+        );
+    }
+
+    // A double constant is a numeric literal, exact where a double rounds: 0.1 * 3.0
+    // is 0.30000000000000004 in .NET.
+    [Fact]
+    public void MultipliesADoubleConstantColumnOfADerivedQuery()
+    {
+        database.AssertSameRows(
+            Orders
+                .Select(o => new { K = 0.1, o.Id })
+                .OrderBy(x => x.Id)
+                .Take(3)
+                .Select(x => new
+                {
+                    x.Id,
+                    Product = x.K * 3.0,
+                    Exact = x.K * 3.0 == 0.3,
+                })
+        );
+    }
+
+    [Fact]
+    public void SumsADoubleConstantOfAGroup()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.CustomerId)
+                .Select(g => new
+                {
+                    g.Key,
+                    Sum = g.Sum(o => 0.1),
+                    Mean = g.Average(o => 0.1),
+                    Product = g.Max(o => 0.1) * 3.0,
+                    Exact = g.Max(o => 0.1) * 3.0 == 0.3,
+                })
         );
     }
 

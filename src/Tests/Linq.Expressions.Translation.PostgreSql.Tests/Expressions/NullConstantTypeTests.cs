@@ -477,7 +477,9 @@ public sealed record NullConstantTypeTests
         );
     }
 
-    // Only a NULL is typed: a constant that is not null is of its own type.
+    // A constant that is not null is left as it is where its type does not matter:
+    // a sum of integers is a bigint, and nothing reads the negation. A long read by
+    // FIRST_VALUE is typed (#184): its literal, 1, is an integer.
     [Fact]
     public void LeavesAConstantThatIsNotNullAsItIs()
     {
@@ -500,7 +502,7 @@ public sealed record NullConstantTypeTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CAST(COALESCE(SUM(1) OVER (ORDER BY t0."Id"), 0) AS bigint) AS "Sum", FIRST_VALUE(1) OVER (ORDER BY t0."Id") AS "First", -CASE WHEN t0."IsPaid" THEN 1 ELSE 2 END AS "Negated"
+                SELECT CAST(COALESCE(SUM(1) OVER (ORDER BY t0."Id"), 0) AS bigint) AS "Sum", FIRST_VALUE(CAST(1 AS bigint)) OVER (ORDER BY t0."Id") AS "First", -CASE WHEN t0."IsPaid" THEN 1 ELSE 2 END AS "Negated"
                 FROM "Order" AS t0
                 """
             ),

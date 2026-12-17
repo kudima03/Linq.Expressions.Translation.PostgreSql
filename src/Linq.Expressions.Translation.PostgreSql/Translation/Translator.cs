@@ -632,6 +632,45 @@ internal sealed partial class Translator
             );
     }
 
+    // The columns of a query another one reads take their types in it, where a loose
+    // value has the type of its literal: it is given its own. The columns of a set
+    // operation take theirs from all of its sides, and only one loose on every side
+    // is given its type, on the first. A shape mapped is named again, as Named does.
+    private static void Declare(SqlQuery query)
+    {
+        IReadOnlyList<bool> loose = Loose(query);
+        if (loose.Contains(true))
+        {
+            Declare(query, loose);
+        }
+    }
+
+    private static void Declare(SqlQuery query, IReadOnlyList<bool> loose)
+    {
+        if (query is SetOperationQuery operation)
+        {
+            Declare(operation.Left, loose);
+            return;
+        }
+        int index = 0;
+        query.Shape = query.Shape.Map(
+            (value, _) => loose[index++] ? Declared(value) : value,
+            null
+        );
+    }
+
+    // Whether each column of a query is loose, on every side of a set operation.
+    private static IReadOnlyList<bool> Loose(SqlQuery query)
+    {
+        return query is SetOperationQuery operation
+            ?
+            [
+                .. Loose(operation.Left)
+                    .Zip(Loose(operation.Right), (first, second) => first && second),
+            ]
+            : [.. query.Shape.Columns().Select(column => column.Value.IsLoose)];
+    }
+
     // Whether the projection creates a value for every row, a Guid.NewGuid(): an
     // operator that reads the values of the rows, which are those a DISTINCT keeps
     // it from as well, reads them from a derived table, as the function written
@@ -651,6 +690,7 @@ internal sealed partial class Translator
 
     private SelectQuery Wrap(SqlQuery inner, bool ordered = true)
     {
+        Declare(inner);
         Named(inner);
         string alias = NextAlias();
         Dictionary<string, string> names = [];

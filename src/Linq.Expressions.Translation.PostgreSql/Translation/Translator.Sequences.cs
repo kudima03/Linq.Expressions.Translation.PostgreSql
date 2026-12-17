@@ -126,7 +126,7 @@ internal sealed partial class Translator
             );
         }
         SqlExpression value = element is ScalarShape scalar
-            ? scalar.Value
+            ? Declared(scalar.Value)
             : throw new NotSupportedException(
                 $"'{name}' of a group is translated for a single value only: select the value before {name}."
             );
