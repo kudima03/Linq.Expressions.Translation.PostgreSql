@@ -50,8 +50,9 @@ internal sealed partial class Translator
     // The groups come in the order of their first elements, as in LINQ to Objects.
     // A key the rows are grouped by orders the groups as it is. The first element of
     // a group has the least value of the first ordering key, or the greatest when it
-    // is descending, unless the key may be NULL, which MIN and MAX skip; any other
-    // key is read from the first element in the order of the keys up to it.
+    // is descending, unless the key may be NULL, which MIN and MAX skip, or is a
+    // uuid, which has neither; a boolean has BOOL_AND and BOOL_OR. Any other key is
+    // read from the first element in the order of the keys up to it.
     private static List<Ordering> Grouped(
         List<Ordering> order,
         IReadOnlyList<SqlExpression> keys
@@ -77,9 +78,12 @@ internal sealed partial class Translator
     {
         Ordering ordering = order[index];
         SqlExpression key = ordering.Key;
-        return index == 0 && !key.Nullable
+        return index == 0 && !key.Nullable && !IsUuid(key.Type)
             ? new SqlAggregate(
-                ordering.Descending ? "MAX" : "MIN",
+                Extreme(
+                    ordering.Descending ? nameof(Queryable.Max) : nameof(Queryable.Min),
+                    key.Type
+                ),
                 key,
                 false,
                 null,

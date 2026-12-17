@@ -1573,6 +1573,57 @@ public sealed record GroupByTests
         );
     }
 
+    // PostgreSQL has no MAX of boolean: the greatest of booleans is BOOL_OR, and the
+    // least BOOL_AND.
+    [Theory]
+    [InlineData(true, "BOOL_OR(t0.\"IsPaid\") DESC")]
+    [InlineData(false, "BOOL_AND(t0.\"IsPaid\")")]
+    public void OrdersGroupsByBooleanKeyOfSource(bool descending, string order)
+    {
+        IQueryable<Order> ordered = descending
+            ? Orders.OrderByDescending(o => o.IsPaid)
+            : Orders.OrderBy(o => o.IsPaid);
+        Expression query = ordered
+            .GroupBy(o => o.CustomerId)
+            .Select(g => g.Key)
+            .Expression;
+
+        Assert.Equal(
+            Sql.Valid(
+                $"""
+                SELECT t0."CustomerId"
+                FROM "Order" AS t0
+                GROUP BY t0."CustomerId"
+                ORDER BY {order}
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
+    }
+
+    // Nor of uuid: the key of the group's first element is read from the array.
+    [Fact]
+    public void OrdersGroupsByFirstGuidKey()
+    {
+        Expression query = Orders
+            .OrderBy(o => o.TrackingId)
+            .GroupBy(o => o.CustomerId)
+            .Select(g => g.Key)
+            .Expression;
+
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT t0."CustomerId"
+                FROM "Order" AS t0
+                GROUP BY t0."CustomerId"
+                ORDER BY (ARRAY_AGG(t0."TrackingId" ORDER BY t0."TrackingId"))[1]
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
+    }
+
     // MIN skips NULL, which sorts first; the value of the first element in the order
     // is taken from the array of the values in that order. A later key is read the
     // same way, as the least of them need not belong to the first element.
