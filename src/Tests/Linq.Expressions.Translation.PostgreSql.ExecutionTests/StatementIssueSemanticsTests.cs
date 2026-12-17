@@ -247,10 +247,7 @@ public sealed class StatementIssueSemanticsTests(Database database)
     }
 
     // ERROR: function max(boolean) does not exist.
-    [Fact(
-        Skip = "#179: Groups of rows ordered by a non-null boolean are ordered "
-            + "by MAX(boolean), which PostgreSQL lacks."
-    )]
+    [Fact]
     public void GroupsRowsOrderedByABoolean()
     {
         database.AssertSameSequence(
@@ -263,11 +260,22 @@ public sealed class StatementIssueSemanticsTests(Database database)
         );
     }
 
+    // ERROR: function min(boolean) does not exist.
+    [Fact]
+    public void GroupsRowsOrderedAscendingByABoolean()
+    {
+        database.AssertSameSequence(
+            Orders
+                .OrderBy(o => o.IsPaid)
+                .ThenBy(o => o.Id)
+                .Take(6)
+                .GroupBy(o => o.Quantity)
+                .Select(g => new { g.Key, Count = g.Count() })
+        );
+    }
+
     // ERROR: function min(uuid) does not exist.
-    [Fact(
-        Skip = "#179: Groups of rows ordered by a non-null Guid are ordered by "
-            + "MIN(uuid), which PostgreSQL lacks."
-    )]
+    [Fact]
     public void GroupsRowsOrderedByAGuid()
     {
         database.AssertSameSequence(
