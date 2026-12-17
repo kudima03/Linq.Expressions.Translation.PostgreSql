@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Linq.Expressions.Translation.PostgreSql.ExecutionTests;
 
 // Statements PostgreSQL rejects or a translation that fails before any row is read:
@@ -555,11 +557,7 @@ public sealed class StatementIssueSemanticsTests(Database database)
         );
     }
 
-    // ERROR: collation mismatch between explicit collations "C" and "default".
-    [Fact(
-        Skip = "#182: A comparison in the C collation with Min on the right "
-            + "mixes the explicit C and default collations."
-    )]
+    [Fact]
     public void ComparesWithTheLeastOfAGroupInTheCCollation()
     {
         database.AssertSameRows(
@@ -575,11 +573,7 @@ public sealed class StatementIssueSemanticsTests(Database database)
         );
     }
 
-    // ERROR: collation mismatch between explicit collations "C" and "default".
-    [Fact(
-        Skip = "#182: An ordinal comparison with Max on the right mixes the "
-            + "explicit C and default collations."
-    )]
+    [Fact]
     public void ComparesOrdinallyWithTheGreatestOfAGroup()
     {
         database.AssertSameRows(
@@ -595,11 +589,7 @@ public sealed class StatementIssueSemanticsTests(Database database)
         );
     }
 
-    // ERROR: collation mismatch between explicit collations "C" and "default".
-    [Fact(
-        Skip = "#182: An ordinal comparison with LEAST on the right mixes the "
-            + "explicit C and default collations."
-    )]
+    [Fact]
     public void ComparesOrdinallyWithTheLeastOfAnArray()
     {
         database.AssertSameRows(
@@ -637,6 +627,56 @@ public sealed class StatementIssueSemanticsTests(Database database)
                     ) > 0
                 )
                 .Select(o => o.Id)
+        );
+    }
+
+    [Fact]
+    public void EquatesOrdinallyWithTheGreatestOfAGroup()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.CustomerId)
+                .Where(g =>
+                    PostgreSqlCollation.C.Compare(
+                        "A-002",
+                        g.Select(o => o.Number).Max(PostgreSqlCollation.C)
+                    ) != 0
+                )
+                .Select(g => g.Key)
+        );
+    }
+
+    [Fact]
+    public void ComparesOrdinallyWithDecodedText()
+    {
+        database.AssertSameRows(
+            Attachments.Select(a => new
+            {
+                a.Id,
+                After = string.CompareOrdinal(a.Name, Encoding.UTF8.GetString(a.Content))
+                    > 0,
+                Other = PostgreSqlCollation.C.Compare(
+                    a.Name,
+                    Encoding.UTF8.GetString(a.Content)
+                ) != 0,
+            })
+        );
+    }
+
+    [Fact]
+    public void JoinsDistinctValuesInOrdinalOrderWithDecodedSeparator()
+    {
+        database.AssertSameRows(
+            Attachments
+                .GroupBy(a => a.Content)
+                .Select(g =>
+                    string.Join(
+                        Encoding.UTF8.GetString(g.Key),
+                        g.Select(a => a.Name)
+                            .Distinct()
+                            .OrderBy(n => n, StringComparer.Ordinal)
+                    )
+                )
         );
     }
 

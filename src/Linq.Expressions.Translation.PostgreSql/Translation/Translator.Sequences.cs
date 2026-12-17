@@ -484,7 +484,7 @@ internal sealed partial class Translator
         }
         SqlExpression joined = Aggregated(
             argument,
-            separator,
+            order == TextOrder.Collated ? separator : Collated(separator),
             true,
             [
                 .. sorted
