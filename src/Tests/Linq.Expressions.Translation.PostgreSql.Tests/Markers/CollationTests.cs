@@ -59,7 +59,7 @@ public sealed record CollationTests
             },
             {
                 c => PostgreSqlCollation.C.Compare(c.Email, "C") == 0,
-                "t0.\"Email\" COLLATE \"C\" IS NOT DISTINCT FROM 'C'"
+                "t0.\"Email\" COLLATE \"C\" = 'C'"
             },
             {
                 c => PostgreSqlCollation.C.Compare(c.Email, "C") != 0,

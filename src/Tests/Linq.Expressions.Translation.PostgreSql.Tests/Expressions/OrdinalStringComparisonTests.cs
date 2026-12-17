@@ -57,7 +57,7 @@ public sealed record OrdinalStringComparisonTests
             },
             {
                 c => string.CompareOrdinal(c.Email, "C") == 0,
-                "t0.\"Email\" COLLATE \"C\" IS NOT DISTINCT FROM 'C'"
+                "t0.\"Email\" COLLATE \"C\" = 'C'"
             },
             {
                 c => string.CompareOrdinal(c.Email, "C") != 0,

@@ -215,12 +215,12 @@ public sealed record WindowAggregateRowsTests
                 SELECT t0."Id", CAST(COUNT(*) OVER () AS integer) AS "Same", (
                     SELECT CAST(COUNT(*) AS integer)
                     FROM "Order" AS t1
-                    WHERE CASE WHEN t1."Id" > 0 THEN 0 ELSE NULL END IS NOT DISTINCT
-                    FROM 0
+                    WHERE CASE WHEN t1."Id" > 0 THEN 0 ELSE NULL END =
+                    0
                 ) AS "Other"
                 FROM "Order" AS t0
-                WHERE CASE WHEN t0."Quantity" > 0 THEN 0 ELSE NULL END IS NOT DISTINCT
-                FROM 0
+                WHERE CASE WHEN t0."Quantity" > 0 THEN 0 ELSE NULL END =
+                0
                 """
             ),
             new PostgreSqlQuery(query).TextValue

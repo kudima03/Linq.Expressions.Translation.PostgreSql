@@ -155,7 +155,7 @@ internal sealed partial class Translator
                 typeof(int)
             ),
             UnaryExpression unary => Unary(unary),
-            ConditionalExpression conditional => Conditional(conditional),
+            ConditionalExpression conditional => Unguarded(Conditional(conditional)),
             MethodCallExpression call => Method(call),
             _ => throw Unsupported.Node(expression),
         };
@@ -565,7 +565,7 @@ internal sealed partial class Translator
         bool distinct =
             (one.Nullable && other.Nullable) || (nullable && (negated || !correlation));
         return distinct
-            ? Distinct(one, other, negated)
+            ? Matched(one, other, negated)
             : new SqlBinary(
                 negated ? "<>" : "=",
                 SqlBinaryKind.Comparison,

@@ -120,6 +120,112 @@ public sealed class DateTimeKindSemanticsTests(Database database)
         );
     }
 
+    // A column given the kind Utc is read at the UTC offset, a timestamptz, which
+    // the client reads with the kind Utc, at the bounds of a DateTime too.
+    [Fact]
+    public void ReadsAColumnGivenTheKindUtcWithItsKind()
+    {
+        AssertSameKinds(
+            Readings.Select(r => new
+            {
+                r.Id,
+                At = DateTime.SpecifyKind(r.TakenAt, DateTimeKind.Utc),
+            }),
+            row => row.At
+        );
+    }
+
+    [Fact]
+    public void ReadsAGuardedColumnGivenTheKindUtcWithItsKind()
+    {
+        AssertSameKinds(
+            Readings.Select(r => new
+            {
+                r.Id,
+                At = r.CheckedAt == null
+                    ? null
+                    : (DateTime?)
+                        DateTime.SpecifyKind(r.CheckedAt.Value, DateTimeKind.Utc),
+            }),
+            row => row.At ?? default
+        );
+    }
+
+    [Fact]
+    public void GroupsByAGuardedColumnGivenTheKindUtcWithItsKind()
+    {
+        AssertSameKinds(
+            Readings
+                .GroupBy(r =>
+                    r.CheckedAt == null
+                        ? null
+                        : (DateTime?)
+                            DateTime.SpecifyKind(r.CheckedAt.Value, DateTimeKind.Utc)
+                )
+                .Select(g => new { g.Key, Count = g.Count() }),
+            row => row.Key ?? default
+        );
+    }
+
+    [Fact]
+    public void JoinsOnAGuardedColumnGivenTheKindUtcWithItsKind()
+    {
+        AssertSameKinds(
+            Readings.Join(
+                Readings,
+                r =>
+                    r.CheckedAt == null
+                        ? null
+                        : DateTime.SpecifyKind(r.CheckedAt.Value, DateTimeKind.Utc),
+                s => (DateTime?)DateTime.SpecifyKind(s.TakenAt, DateTimeKind.Utc),
+                (r, s) =>
+                    new
+                    {
+                        r.Id,
+                        Other = s.Id,
+                        At = DateTime.SpecifyKind(s.TakenAt, DateTimeKind.Utc),
+                    }
+            ),
+            row => row.At
+        );
+    }
+
+    [Fact]
+    public void ReadsTheExtremesOfAColumnGivenTheKindUtcWithTheirKind()
+    {
+        AssertSameKinds(
+            Readings
+                .GroupBy(r => r.Id % 2)
+                .Select(g => new
+                {
+                    g.Key,
+                    Latest = g.Max(r =>
+                        DateTime.SpecifyKind(r.TakenAt, DateTimeKind.Utc)
+                    ),
+                    Earliest = g.Min(r =>
+                        DateTime.SpecifyKind(r.TakenAt, DateTimeKind.Utc)
+                    ),
+                }),
+            row => row.Earliest
+        );
+    }
+
+    [Fact]
+    public void ReadsAUtcColumnGivenTheKindUnspecifiedWithoutAKind()
+    {
+        AssertSameKinds(
+            Readings.Select(r => new
+            {
+                r.Id,
+                At = DateTime.SpecifyKind(
+                    DateTime.SpecifyKind(r.TakenAt, DateTimeKind.Utc),
+                    DateTimeKind.Unspecified
+                ),
+            }),
+            row => row.At
+        );
+    }
+
     private static void AssertRefused<T>(IQueryable<T> query)
     {
         NotSupportedException exception = Assert.Throws<NotSupportedException>(() =>

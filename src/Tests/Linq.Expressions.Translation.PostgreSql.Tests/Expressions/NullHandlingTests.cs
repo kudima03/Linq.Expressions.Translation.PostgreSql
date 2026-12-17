@@ -126,7 +126,7 @@ public sealed record NullHandlingTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE t0."Note" IS NOT DISTINCT FROM 'x'
+                WHERE t0."Note" = 'x'
                 """
             ),
             new PostgreSqlQuery(query).TextValue
@@ -160,7 +160,7 @@ public sealed record NullHandlingTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE 'x' IS NOT DISTINCT FROM t0."Note"
+                WHERE 'x' = t0."Note"
                 """
             ),
             new PostgreSqlQuery(query).TextValue
@@ -200,7 +200,7 @@ public sealed record NullHandlingTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE t0."Priority" IS NOT DISTINCT FROM 3
+                WHERE t0."Priority" = 3
                 """
             ),
             new PostgreSqlQuery(query).TextValue
@@ -240,7 +240,7 @@ public sealed record NullHandlingTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE 3 IS NOT DISTINCT FROM t0."Priority"
+                WHERE 3 = t0."Priority"
                 """
             ),
             new PostgreSqlQuery(query).TextValue
@@ -300,7 +300,7 @@ public sealed record NullHandlingTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE t0."Discount" IS NOT DISTINCT FROM 5
+                WHERE t0."Discount" = 5
                 """
             ),
             new PostgreSqlQuery(query).TextValue
@@ -320,7 +320,7 @@ public sealed record NullHandlingTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE t0."IsGift" IS NOT DISTINCT FROM TRUE
+                WHERE t0."IsGift" = TRUE
                 """
             ),
             new PostgreSqlQuery(query).TextValue
@@ -340,7 +340,7 @@ public sealed record NullHandlingTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE t0."IsGift" IS NOT DISTINCT FROM FALSE
+                WHERE t0."IsGift" = FALSE
                 """
             ),
             new PostgreSqlQuery(query).TextValue
@@ -380,7 +380,7 @@ public sealed record NullHandlingTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE t0."ShippedOn" IS NOT DISTINCT FROM DATE '2024-05-01'
+                WHERE t0."ShippedOn" = DATE '2024-05-01'
                 """
             ),
             new PostgreSqlQuery(query).TextValue
@@ -1270,7 +1270,7 @@ public sealed record NullHandlingTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE (t0."Priority" + 1) IS NOT DISTINCT FROM 5
+                WHERE (t0."Priority" + 1) = 5
                 """
             ),
             new PostgreSqlQuery(query).TextValue

@@ -117,7 +117,7 @@ public sealed record EncodingTests
                 """
                 SELECT t0."Id"
                 FROM "Attachment" AS t0
-                WHERE CONVERT_FROM(t0."Checksum", 'UTF8') COLLATE "default" IS NOT DISTINCT FROM 'A-001'
+                WHERE CONVERT_FROM(t0."Checksum", 'UTF8') COLLATE "default" = 'A-001'
                 """
             ),
             new PostgreSqlQuery(query).TextValue

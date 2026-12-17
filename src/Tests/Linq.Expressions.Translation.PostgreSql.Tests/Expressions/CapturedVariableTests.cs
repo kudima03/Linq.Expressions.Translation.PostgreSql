@@ -251,7 +251,7 @@ public sealed record CapturedVariableTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE t0."Priority" IS NOT DISTINCT FROM 3
+                WHERE t0."Priority" = 3
                 """
             ),
             new PostgreSqlQuery(query).TextValue
@@ -333,7 +333,7 @@ public sealed record CapturedVariableTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE t0."Note" IS NOT DISTINCT FROM 'x'
+                WHERE t0."Note" = 'x'
                 """
             ),
             new PostgreSqlQuery(query).TextValue

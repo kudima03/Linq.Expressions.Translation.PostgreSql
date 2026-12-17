@@ -74,10 +74,33 @@ public sealed record ComparisonMatrixTests
             { o => o.PaidAt == null, "t0.\"PaidAt\" IS NULL" },
         };
 
+    // As a filter, where NULL is false, a nullable value equal to a constant is =,
+    // which an index serves; it is IS NOT DISTINCT FROM only as a value.
+    public static TheoryData<Expression<Func<Order, bool>>, string> NullableFilters =>
+        new()
+        {
+            { o => o.IsGift == true, "t0.\"IsGift\" = TRUE" },
+            { o => o.Priority == 1, "t0.\"Priority\" = 1" },
+            { o => o.Priority != 1, "t0.\"Priority\" IS DISTINCT FROM 1" },
+            { o => o.Note == "x", "t0.\"Note\" = 'x'" },
+            { o => o.Note != "x", "t0.\"Note\" IS DISTINCT FROM 'x'" },
+            {
+                o => o.Discount == o.Total,
+                "t0.\"Discount\" IS NOT DISTINCT FROM t0.\"Total\""
+            },
+            {
+                o => o.ShippedOn == DateOnly.FromDateTime(o.CreatedAt),
+                "t0.\"ShippedOn\" IS NOT DISTINCT FROM CAST(t0.\"CreatedAt\" AS date)"
+            },
+            { o => o.Note != null, "t0.\"Note\" IS NOT NULL" },
+            { o => null == o.Note, "t0.\"Note\" IS NULL" },
+            { o => o.PaidAt == null, "t0.\"PaidAt\" IS NULL" },
+        };
+
     [Theory]
     [MemberData(nameof(NonNullable))]
     [MemberData(nameof(NullableOrderings))]
-    [MemberData(nameof(NullableEqualities))]
+    [MemberData(nameof(NullableFilters))]
     public void FiltersByComparisonWithoutCoalescing(
         Expression<Func<Order, bool>> predicate,
         string condition

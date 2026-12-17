@@ -335,11 +335,11 @@ public sealed record ScenarioTests
             Sql.Valid(
                 """
                 SELECT t0."CustomerId",
-                CAST(COUNT(*) FILTER (WHERE t0."IsGift" IS NOT DISTINCT FROM TRUE) AS integer) AS "Gifts", COALESCE(SUM(CASE WHEN t0."IsGift" IS NOT DISTINCT FROM TRUE THEN t0."Total" ELSE 0 END), 0) AS "GiftRevenue", COALESCE(SUM(t0."Total"), 0) AS "Revenue"
+                CAST(COUNT(*) FILTER (WHERE t0."IsGift" = TRUE) AS integer) AS "Gifts", COALESCE(SUM(CASE WHEN t0."IsGift" = TRUE THEN t0."Total" ELSE 0 END), 0) AS "GiftRevenue", COALESCE(SUM(t0."Total"), 0) AS "Revenue"
                 FROM "Order" AS t0
                 GROUP BY t0."CustomerId"
-                HAVING CAST(COUNT(*) FILTER (WHERE t0."IsGift" IS NOT DISTINCT FROM TRUE) AS integer) > 0
-                ORDER BY COALESCE(SUM(CASE WHEN t0."IsGift" IS NOT DISTINCT FROM TRUE THEN t0."Total" ELSE 0 END), 0) DESC
+                HAVING CAST(COUNT(*) FILTER (WHERE t0."IsGift" = TRUE) AS integer) > 0
+                ORDER BY COALESCE(SUM(CASE WHEN t0."IsGift" = TRUE THEN t0."Total" ELSE 0 END), 0) DESC
                 """
             ),
             new PostgreSqlQuery(query).TextValue
