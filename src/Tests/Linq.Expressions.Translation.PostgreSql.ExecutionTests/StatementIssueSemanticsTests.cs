@@ -1,0 +1,631 @@
+namespace Linq.Expressions.Translation.PostgreSql.ExecutionTests;
+
+// Statements PostgreSQL rejects or a translation that fails before any row is read:
+// a NULL or a text literal without a type, a conditional key of a group dissolved
+// into the conditional that reads it, the first element of a group ordered by a
+// boolean, DISTINCT ON without columns, one subquery read twice, a collation
+// mismatch with an ordinal extreme, operations on constants evaluated while the
+// statement is written and a long constant written as an integer.
+[Collection(SharedDatabase.Name)]
+public sealed class StatementIssueSemanticsTests(Database database)
+{
+    // ERROR: operator does not exist: text + bigint.
+    [Fact(
+        Skip = "#177: A NULL read through an ordered First subquery has no "
+            + "type, a text to the addition."
+    )]
+    public void AddsToANullReadByAnOrderedFirst()
+    {
+        database.AssertSameRows(
+            Orders.Select(o => new
+            {
+                o.Id,
+                Sum = Orders.OrderBy(x => x.Id).Select(x => (long?)null).First()
+                    + o.Points,
+            })
+        );
+    }
+
+    // ERROR: COALESCE types text and boolean cannot be matched.
+    [Fact(
+        Skip = "#177: A NULL read through an ordered First subquery has no "
+            + "type, a text to COALESCE."
+    )]
+    public void CoalescesANullReadByAnOrderedFirst()
+    {
+        database.AssertSameRows(
+            Orders.Select(o => new
+            {
+                o.Id,
+                Flag = Orders.OrderBy(x => x.Id).Select(x => (bool?)null).First()
+                    ?? o.IsPaid,
+            })
+        );
+    }
+
+    // ERROR: operator does not exist: text = bigint.
+    [Fact(
+        Skip = "#177: A NULL read through an ordered First subquery has no "
+            + "type, a text to the comparison."
+    )]
+    public void ComparesANullReadByAnOrderedFirst()
+    {
+        database.AssertSameRows(
+            Orders.Select(o => new
+            {
+                o.Id,
+                Same = Orders.OrderBy(x => x.Id).Select(x => (long?)null).First()
+                    == o.Points,
+            })
+        );
+    }
+
+    [Fact]
+    public void ReadsANullByAnOrderedFirst()
+    {
+        database.AssertSameRows(
+            Orders.Select(o => new
+            {
+                o.Id,
+                None = Orders.OrderBy(x => x.Id).Select(x => (long?)null).First(),
+            })
+        );
+    }
+
+    // ERROR: function array_agg(unknown) is not unique.
+    [Fact(Skip = "#177: ARRAY_AGG of an untyped text constant is ambiguous.")]
+    public void ReadsATextConstantAsTheFirstOfAnOrderedGroup()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.CustomerId)
+                .Select(g => new
+                {
+                    g.Key,
+                    First = g.OrderBy(o => o.Id).Select(o => "x").First(),
+                    Last = g.OrderBy(o => o.Id).Select(o => "y").Last(),
+                })
+        );
+    }
+
+    // ERROR: function array_agg(unknown) is not unique.
+    [Fact(Skip = "#177: ARRAY_AGG of an untyped NULL is ambiguous.")]
+    public void ReadsANullConstantAsTheFirstOfAnOrderedGroup()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.CustomerId)
+                .Select(g => new
+                {
+                    g.Key,
+                    First = g.OrderBy(o => o.Id).Select(o => (long?)null).First(),
+                    Last = g.OrderBy(o => o.Id).Select(o => (string?)null).Last(),
+                })
+        );
+    }
+
+    [Fact]
+    public void ReadsAColumnAsTheFirstOfAnOrderedGroup()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.CustomerId)
+                .Select(g => new
+                {
+                    g.Key,
+                    First = g.OrderBy(o => o.Id).Select(o => o.Number).First(),
+                })
+        );
+    }
+
+    // ERROR: could not determine polymorphic type because input has type unknown.
+    [Fact(
+        Skip = "#177: LEAD of an untyped text constant without a default has no "
+            + "type."
+    )]
+    public void LeadsATextConstantWithoutADefault()
+    {
+        database.AssertSameRows(
+            Trees.Over(
+                Orders,
+                null,
+                rows => rows.OrderBy(o => o.Id),
+                null,
+                (o, w) => new { o.Id, Next = w.Lead(x => "a", 1, null) }
+            )
+        );
+    }
+
+    [Fact]
+    public void LagsATextConstantWithADefaultAndANullWithout()
+    {
+        database.AssertSameRows(
+            Trees.Over(
+                Orders,
+                null,
+                rows => rows.OrderBy(o => o.Id),
+                null,
+                (o, w) =>
+                    new
+                    {
+                        o.Id,
+                        Previous = w.Lag(x => "a", 1, "b"),
+                        None = w.Lead(x => (string?)null, 1, null),
+                    }
+            )
+        );
+    }
+
+    // ERROR: operator is not unique: unknown - unknown.
+    [Fact(
+        Skip = "#177: A group key that is a null constant is written as an "
+            + "untyped NULL."
+    )]
+    public void SubtractsAGroupKeyThatIsANullConstant()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => (long?)null)
+                .Select(g => new { Difference = g.Key - g.Key })
+        );
+    }
+
+    [Fact]
+    public void ReadsAGroupKeyThatIsANullConstant()
+    {
+        database.AssertSameRows(
+            Orders.GroupBy(o => (long?)null).Select(g => new { g.Key, Count = g.Count() })
+        );
+    }
+
+    // ERROR: EXCEPT types text and integer cannot be matched.
+    [Fact(
+        Skip = "#177: An untyped NULL column of a paged DISTINCT ON side is a "
+            + "text to EXCEPT."
+    )]
+    public void SubtractsFromAPagedDistinctQueryWithANullColumn()
+    {
+        database.AssertSameRows(
+            Orders
+                .Select(o => new { A = (int?)null, o.Id })
+                .DistinctBy(x => x.Id)
+                .OrderBy(x => x.Id)
+                .Skip(1)
+                .Take(2)
+                .Except(Orders.Select(o => new { A = (int?)o.Quantity, o.Id }))
+        );
+    }
+
+    [Fact]
+    public void SubtractsFromAQueryWithANullColumn()
+    {
+        database.AssertSameRows(
+            Orders
+                .Select(o => new { A = (int?)null, o.Id })
+                .Except(Orders.Select(o => new { A = (int?)o.Quantity, o.Id }))
+        );
+    }
+
+    // ERROR: column "t0.Quantity" must appear in the GROUP BY clause or be used in an
+    // aggregate function.
+    [Fact(
+        Skip = "#178: A conditional group key read in an else branch is "
+            + "flattened into the outer CASE, which no longer matches GROUP BY."
+    )]
+    public void ReadsAConditionalGroupKeyInTheElseBranchOfAConditional()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.Quantity == 5 ? null : (int?)o.Quantity)
+                .Select(g => new { Value = g.Key == 1 ? null : g.Key })
+        );
+    }
+
+    [Fact]
+    public void ReadsAConditionalGroupKeyInTheThenBranchOfAConditional()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.Quantity == 5 ? null : (int?)o.Quantity)
+                .Select(g => new { Value = g.Key == 1 ? g.Key : null })
+        );
+    }
+
+    // ERROR: function max(boolean) does not exist.
+    [Fact(
+        Skip = "#179: Groups of rows ordered by a non-null boolean are ordered "
+            + "by MAX(boolean), which PostgreSQL lacks."
+    )]
+    public void GroupsRowsOrderedByABoolean()
+    {
+        database.AssertSameSequence(
+            Orders
+                .OrderByDescending(o => o.IsPaid)
+                .ThenBy(o => o.Id)
+                .Take(6)
+                .GroupBy(o => o.Quantity)
+                .Select(g => new { g.Key, Count = g.Count() })
+        );
+    }
+
+    // ERROR: function min(uuid) does not exist.
+    [Fact(
+        Skip = "#179: Groups of rows ordered by a non-null Guid are ordered by "
+            + "MIN(uuid), which PostgreSQL lacks."
+    )]
+    public void GroupsRowsOrderedByAGuid()
+    {
+        database.AssertSameSequence(
+            Orders
+                .OrderBy(o => o.TrackingId)
+                .ThenBy(o => o.Id)
+                .Take(6)
+                .GroupBy(o => o.Quantity)
+                .Select(g => new { g.Key, Count = g.Count() })
+        );
+    }
+
+    [Fact]
+    public void GroupsRowsOrderedByANullableBooleanOrANumber()
+    {
+        database.AssertSameSequence(
+            Orders
+                .OrderByDescending(o => o.IsGift)
+                .ThenBy(o => o.Id)
+                .Take(6)
+                .GroupBy(o => o.Quantity)
+                .Select(g => new { g.Key, Count = g.Count() })
+        );
+        database.AssertSameSequence(
+            Orders
+                .OrderByDescending(o => o.Points)
+                .ThenBy(o => o.Id)
+                .Take(6)
+                .GroupBy(o => o.Quantity)
+                .Select(g => new { g.Key, Count = g.Count() })
+        );
+    }
+
+    // ERROR: syntax error at or near "FROM" (SELECT DISTINCT ON (..)  FROM).
+    [Fact(
+        Skip = "#180: DISTINCT ON over a projection of no columns is written "
+            + "with an empty select list."
+    )]
+    public void CountsAPagedDistinctQueryOfNoColumns()
+    {
+        database.AssertSameResult(
+            Orders,
+            q => q.Select(o => new { }).DistinctBy(x => 5).Skip(2).Count()
+        );
+    }
+
+    // ERROR: syntax error at or near "FROM" (SELECT DISTINCT ON (..)  FROM).
+    [Fact(
+        Skip = "#180: DISTINCT ON over a projection of no columns is written "
+            + "with an empty select list."
+    )]
+    public void CountsAPagedDistinctQueryOfNoColumnsInAProjection()
+    {
+        database.AssertSameRows(
+            Customers.Select(c => new
+            {
+                c.Id,
+                Count = Orders.Select(o => new { }).DistinctBy(x => 5).Skip(1).Count(),
+            })
+        );
+    }
+
+    // ERROR: syntax error at or near "FROM" (SELECT DISTINCT ON (..)  FROM).
+    [Fact(
+        Skip = "#180: DISTINCT ON over a projection of no columns is written "
+            + "with an empty select list."
+    )]
+    public void CountsAPagedQueryOfNoColumnsDistinctByAColumn()
+    {
+        database.AssertSameResult(
+            Orders,
+            q => q.DistinctBy(o => o.Quantity).Select(o => new { }).Skip(2).Count()
+        );
+    }
+
+    [Fact]
+    public void CountsAPagedDistinctQueryOfConstants()
+    {
+        database.AssertSameResult(
+            Orders,
+            q =>
+                q.Select(o => new { A = 5, B = 0 })
+                    .DistinctBy(x => x.A)
+                    .OrderBy(x => x.B)
+                    .Skip(2)
+                    .Count()
+        );
+        database.AssertSameResult(
+            Orders,
+            q =>
+                q.Select(o => new { A = 5, B = 0 })
+                    .DistinctBy(x => x.A)
+                    .OrderBy(x => x.B)
+                    .Skip(2)
+                    .Select(x => new { })
+                    .Count()
+        );
+    }
+
+    [Fact]
+    public void CountsAPagedQueryOfNoColumns()
+    {
+        database.AssertSameResult(Orders, q => q.Select(o => new { }).Skip(2).Count());
+    }
+
+    // ERROR: missing FROM-clause entry for table "t1": the column read from the
+    // outer row after the subquery takes the alias of the subquery.
+    [Fact(
+        Skip = "#181: A column of the outer row read after a subquery of the "
+            + "same query through the same parameter takes the alias of the "
+            + "subquery."
+    )]
+    public void ReadsOneQueryAsRowsAndByAnOrderedFirstThroughOneParameter()
+    {
+        IQueryable<int> sums = Orders.Select(o => o.Quantity + 0);
+
+        database.AssertSameRows(
+            SharingParameter(
+                sums.Select(s => new
+                {
+                    Least = sums.OrderBy(y => y).Select(y => 7L).First(),
+                    Value = s,
+                })
+            )
+        );
+    }
+
+    [Fact]
+    public void ReadsTheRowBeforeAnOrderedFirstOfTheSameQueryThroughOneParameter()
+    {
+        IQueryable<int> sums = Orders.Select(o => o.Quantity + 0);
+
+        database.AssertSameRows(
+            SharingParameter(
+                sums.Select(s => new
+                {
+                    Value = s,
+                    Least = sums.OrderBy(y => y).Select(y => 7L).First(),
+                })
+            )
+        );
+    }
+
+    [Fact]
+    public void ReadsOneQueryAsRowsAndByAnOrderedFirst()
+    {
+        IQueryable<int> sums = Orders.Select(o => o.Quantity + 0);
+
+        database.AssertSameRows(
+            sums.Select(s => new
+            {
+                Least = sums.OrderBy(y => y).Select(y => 7L).First(),
+                Value = s,
+            })
+        );
+    }
+
+    // ERROR: collation mismatch between explicit collations "C" and "default".
+    [Fact(
+        Skip = "#182: A comparison in the C collation with Min on the right "
+            + "mixes the explicit C and default collations."
+    )]
+    public void ComparesWithTheLeastOfAGroupInTheCCollation()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.CustomerId)
+                .Where(g =>
+                    PostgreSqlCollation.C.Compare(
+                        "B",
+                        g.Select(o => o.Number).Min(PostgreSqlCollation.C)
+                    ) < 0
+                )
+                .Select(g => g.Key)
+        );
+    }
+
+    // ERROR: collation mismatch between explicit collations "C" and "default".
+    [Fact(
+        Skip = "#182: An ordinal comparison with Max on the right mixes the "
+            + "explicit C and default collations."
+    )]
+    public void ComparesOrdinallyWithTheGreatestOfAGroup()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.CustomerId)
+                .Where(g =>
+                    string.CompareOrdinal(
+                        "B",
+                        g.Select(o => o.Number).Max(StringComparer.Ordinal)
+                    ) < 0
+                )
+                .Select(g => g.Key)
+        );
+    }
+
+    // ERROR: collation mismatch between explicit collations "C" and "default".
+    [Fact(
+        Skip = "#182: An ordinal comparison with LEAST on the right mixes the "
+            + "explicit C and default collations."
+    )]
+    public void ComparesOrdinallyWithTheLeastOfAnArray()
+    {
+        database.AssertSameRows(
+            Orders
+                .Where(o =>
+                    string.CompareOrdinal(
+                        "B",
+                        new[] { o.Number, "C" }.Min(StringComparer.Ordinal)
+                    ) < 0
+                )
+                .Select(o => o.Id)
+        );
+    }
+
+    [Fact]
+    public void ComparesAnOrdinalExtremeOnTheLeft()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.CustomerId)
+                .Where(g =>
+                    PostgreSqlCollation.C.Compare(
+                        g.Select(o => o.Number).Min(PostgreSqlCollation.C),
+                        "B"
+                    ) > 0
+                )
+                .Select(g => g.Key)
+        );
+        database.AssertSameRows(
+            Orders
+                .Where(o =>
+                    string.CompareOrdinal(
+                        new[] { o.Number, "C" }.Min(StringComparer.Ordinal),
+                        "B"
+                    ) > 0
+                )
+                .Select(o => o.Id)
+        );
+    }
+
+    // DivideByZeroException while the statement is written.
+    [Fact(
+        Skip = "#183: A division of constants by zero in a projection throws "
+            + "while the statement is written."
+    )]
+    public void ProjectsADivisionOfConstantsByZeroThatNoRowReaches()
+    {
+        database.AssertSameResult(
+            Orders,
+            q =>
+                q.Where(o => o.Id == 99)
+                    .Select(
+                        Projected<decimal>(Expression.Divide(Constant(1m), Constant(0m)))
+                    )
+                    .FirstOrDefault()
+        );
+    }
+
+    // OverflowException while the statement is written.
+    [Fact(
+        Skip = "#183: A checked overflow of constants in a projection throws "
+            + "while the statement is written."
+    )]
+    public void ProjectsACheckedOverflowOfConstantsThatNoRowReaches()
+    {
+        database.AssertSameResult(
+            Orders,
+            q =>
+                q.Where(o => o.Id == 99)
+                    .Select(
+                        Projected<long>(
+                            Expression.MultiplyChecked(
+                                Constant(long.MaxValue),
+                                Constant(2L)
+                            )
+                        )
+                    )
+                    .FirstOrDefault()
+        );
+    }
+
+    [Fact]
+    public void ProjectsADivisionOfConstantsByZeroInABranchNoRowReaches()
+    {
+        ParameterExpression order = Expression.Parameter(typeof(Order), "o");
+        Expression<Func<Order, decimal>> selector = Expression.Lambda<
+            Func<Order, decimal>
+        >(
+            Expression.Condition(
+                Expression.Property(order, nameof(Order.IsPaid)),
+                Expression.Divide(Constant(1m), Constant(0m)),
+                Constant(0m)
+            ),
+            order
+        );
+
+        database.AssertSameResult(
+            Orders,
+            q => q.Where(o => o.Id == 99).Select(selector).FirstOrDefault()
+        );
+    }
+
+    // ERROR: integer out of range.
+    [Fact(
+        Skip = "#184: A long group key constant is written as an integer "
+            + "literal and overflows."
+    )]
+    public void MultipliesALongGroupKeyConstant()
+    {
+        database.AssertSameRows(
+            Orders.GroupBy(o => 100000L).Select(g => new { Product = g.Key * g.Key })
+        );
+    }
+
+    // ERROR: integer out of range.
+    [Fact(
+        Skip = "#184: A long constant column of a derived query is written as "
+            + "an integer literal and overflows."
+    )]
+    public void MultipliesALongConstantColumnOfADerivedQuery()
+    {
+        database.AssertSameRows(
+            Orders
+                .Select(o => new { K = 100000L, o.Id })
+                .OrderBy(x => x.Id)
+                .Take(3)
+                .Select(x => new { x.Id, Product = x.K * x.K })
+        );
+    }
+
+    [Fact]
+    public void MultipliesALongGroupKeyConstantWithinTheIntegerRange()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => 1000L)
+                .Select(g => new { Product = g.Key * g.Key, Count = g.Key * g.Count() })
+        );
+    }
+
+    private static ConstantExpression Constant<T>(T value)
+    {
+        return Expression.Constant(value, typeof(T));
+    }
+
+    private static Expression<Func<Order, T>> Projected<T>(Expression body)
+    {
+        return Expression.Lambda<Func<Order, T>>(
+            body,
+            Expression.Parameter(typeof(Order), "o")
+        );
+    }
+
+    // The same query with one parameter for every lambda over its element, as a tree
+    // a rewriter builds: the inner lambdas shadow the outer one.
+    private static IQueryable<T> SharingParameter<T>(IQueryable<T> query)
+    {
+        MethodCallExpression select = (MethodCallExpression)query.Expression;
+        ParameterExpression shared = (
+            (LambdaExpression)((UnaryExpression)select.Arguments[1]).Operand
+        ).Parameters[0];
+        return query.Provider.CreateQuery<T>(
+            new ParameterSharing(shared).Visit(query.Expression)
+        );
+    }
+
+    private sealed class ParameterSharing(ParameterExpression shared) : ExpressionVisitor
+    {
+        protected override Expression VisitParameter(ParameterExpression node)
+        {
+            return node.Type == shared.Type ? shared : node;
+        }
+    }
+}
