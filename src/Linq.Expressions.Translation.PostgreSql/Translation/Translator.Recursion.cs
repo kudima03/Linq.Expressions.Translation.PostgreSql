@@ -130,6 +130,16 @@ internal sealed partial class Translator
             : value;
     }
 
+    // The PostgreSQL type of a value of a type, where it has one.
+    private static string? TypeName(Type type)
+    {
+        Type underlying = ScalarTypes.Underlying(type);
+        return ScalarTypes.IsNumber(underlying) ? ScalarTypes.Number(underlying)
+            : Names.TryGetValue(underlying, out string? name) ? name
+            : Element(underlying) is string element ? element + "[]"
+            : null;
+    }
+
     // The type of the elements of an array constant, which is of no type when it is
     // null or empty; a byte[] is a bytea.
     private static string? Element(Type type)

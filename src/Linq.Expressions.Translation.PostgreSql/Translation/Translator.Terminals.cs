@@ -309,11 +309,9 @@ internal sealed partial class Translator
     {
         _ = Scalar(source.Shape);
         bool nullable = source.Nullability()[0];
-        SqlExpression membership = new SqlInQuery(
-            item,
-            Unordered(Open(source, Barrier.None)),
-            nullable
-        );
+        SelectQuery values = Unordered(Open(source, Barrier.None));
+        Declare(values);
+        SqlExpression membership = new SqlInQuery(item, values, nullable);
         if (!item.Nullable || !nullable)
         {
             return membership;
@@ -448,7 +446,7 @@ internal sealed partial class Translator
             name is nameof(Queryable.Sum) or nameof(Queryable.Average)
             && Integral.Contains(ScalarTypes.Underlying(argument.Type))
                 ? TypedNull(argument)
-                : Declared(TypedNull(argument));
+                : Declared(argument);
         Type result = ScalarTypes.Underlying(type);
         if (name == nameof(Queryable.Sum))
         {

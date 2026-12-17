@@ -524,7 +524,7 @@ internal sealed partial class Translator
     {
         LambdaExpression value = Lambda(call, 1);
         return IsClosed(value)
-            ? Declared(TypedNull(Scalar(Bind(value, window.Element))))
+            ? Argument(Scalar(Bind(value, window.Element)))
             : throw Unclosed(value);
     }
 

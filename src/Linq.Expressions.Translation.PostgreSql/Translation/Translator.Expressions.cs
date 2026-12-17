@@ -147,7 +147,7 @@ internal sealed partial class Translator
         {
             ConstantExpression constant => new SqlConstant(constant.Value, constant.Type),
             DeferredConstant deferred => new SqlDeferred(
-                Declared(TypedNull(Node(deferred.Operand)))
+                Declared(Node(deferred.Operand))
             ),
             BinaryExpression binary => Binary(binary),
             UnaryExpression { NodeType: ExpressionType.ArrayLength } length => Length(
@@ -791,29 +791,33 @@ internal sealed partial class Translator
         return value is SqlConstant { Value: null };
     }
 
-    // A NULL is of no type. Where nothing beside it gives it one (the argument of an
-    // aggregate or of a window function, the operand of a negation, the branches of
-    // a conditional that are all NULL, a value read through a subquery), PostgreSQL
-    // takes it for a text or finds no function for it: it is written with the type
-    // of its expression, CAST(NULL AS bigint).
+    // The operand of a negation and the first of the branches of a conditional that
+    // are all NULL are typed where they are a NULL alone.
     private static SqlExpression TypedNull(SqlExpression value)
     {
-        return IsNull(value) ? Typed(value) : value;
+        return IsNull(value) ? Declared(value) : value;
     }
 
     // A loose value where nothing beside it gives it its type (the argument of an
     // aggregate or of a window function, a column of a query another one reads, an
     // operand of an operation on loose values only) is computed in the type of its
-    // literal: it is cast to its own, CAST(100000 AS bigint), CAST(0.1 AS double
-    // precision).
+    // literal, and a NULL, which is of no type, is taken for a text or finds no
+    // function: it is cast to its own, CAST(100000 AS bigint), CAST(0.1 AS double
+    // precision), CAST(NULL AS bigint).
     private static SqlExpression Declared(SqlExpression value)
     {
-        return value.IsLoose
-            ? new SqlCast(
-                value,
-                ScalarTypes.Number(ScalarTypes.Underlying(value.Type)),
-                value.Type
-            )
+        return value.IsLoose && TypeName(value.Type) is string name
+            ? new SqlCast(value, name, value.Type)
             : value;
+    }
+
+    // The argument of a polymorphic function (ARRAY_AGG, LEAD), which takes its type
+    // from it: a text literal is of no type there either (PostgreSQL could not
+    // determine polymorphic type) and is cast to text.
+    private static SqlExpression Argument(SqlExpression value)
+    {
+        return value is SqlConstant { Value: string or char }
+            ? new SqlCast(value, "text", value.Type)
+            : Declared(value);
     }
 }
