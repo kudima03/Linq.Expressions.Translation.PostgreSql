@@ -377,7 +377,7 @@ public sealed record NullConstantTypeTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE CASE WHEN t0."IsPaid" THEN NULL WHEN t0."IsGift" IS NOT DISTINCT FROM TRUE THEN CAST(NULL AS bigint) ELSE NULL END >= 0
+                WHERE CASE WHEN t0."IsPaid" THEN NULL WHEN t0."IsGift" = TRUE THEN CAST(NULL AS bigint) ELSE NULL END >= 0
                 """
             ),
             new PostgreSqlQuery(query).TextValue
@@ -444,7 +444,7 @@ public sealed record NullConstantTypeTests
                         : null
                     )
                     .Expression,
-                """CASE WHEN t0."IsPaid" THEN NULL WHEN t0."IsGift" IS NOT DISTINCT FROM TRUE THEN 1 ELSE NULL END"""
+                """CASE WHEN t0."IsPaid" THEN NULL WHEN t0."IsGift" = TRUE THEN 1 ELSE NULL END"""
             ),
             ["coalesce"] = (
                 Orders.Select(o => none ?? o.Points).Expression,

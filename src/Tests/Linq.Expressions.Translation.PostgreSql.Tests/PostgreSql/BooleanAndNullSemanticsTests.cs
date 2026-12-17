@@ -75,7 +75,7 @@ public sealed record BooleanAndNullSemanticsTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE (t0."Note" IS NOT DISTINCT FROM 'a') AND (t0."Priority" IS DISTINCT FROM 2)
+                WHERE (t0."Note" = 'a') AND (t0."Priority" IS DISTINCT FROM 2)
                 """
             ),
             new PostgreSqlQuery(query).TextValue
@@ -95,7 +95,7 @@ public sealed record BooleanAndNullSemanticsTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE t0."IsGift" IS NOT DISTINCT FROM TRUE
+                WHERE t0."IsGift" = TRUE
                 """
             ),
             new PostgreSqlQuery(query).TextValue

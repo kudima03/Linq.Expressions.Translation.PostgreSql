@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `DateTime.SpecifyKind(value, kind)` with a constant kind is translated: the value is the timestamp it is, of the kind given. A column given the kind `Utc` stays the column, so a comparison of it is `t0."TakenAt" = TIMESTAMP '...'`, which an index on the column serves, and it is read at the UTC offset (`t0."TakenAt" AT TIME ZONE 'UTC'`), with the kind `Utc`; given the kind `Unspecified`, a `Utc` value is read as its timestamp. The kind `Local` and a kind that is not a constant are rejected.
+
+### Changed
+
+- A nullable value equal to a constant that is not null is `=` where it filters rows (`WHERE t0."Priority" = 1`, also in `ON`, `HAVING`, `FILTER` and the test of a `CASE`), and `IS NOT DISTINCT FROM` only where it is read as a value: no index serves `IS NOT DISTINCT FROM`, and NULL is false there as in C#.
+- A conditional that is null where a value is null and that value otherwise (`x == null ? null : x.Value`, also given a kind with `DateTime.SpecifyKind`) is the value: it was `CASE WHEN x IS NULL THEN NULL ELSE x END`, through which no index on `x` serves a comparison or a range.
+
 ### Fixed
 
 - An ordinal comparison (`string.CompareOrdinal`, `StringComparer.Ordinal`, `PostgreSqlCollation.C.Compare`) with an ordinal `Min`, `Max` or the extreme of an array (`LEAST`, `GREATEST`) on its right, or with `Encoding.UTF8.GetString`, failed with `42P21: collation mismatch between explicit collations "C" and "default"`: the right side kept the explicit collation of the database it is read back in, beside the explicit `"C"` of the left side. It is collated too, `'B' COLLATE "C" < MIN(t0."Number" COLLATE "C") COLLATE "default" COLLATE "C"`, and so is such a separator of `string.Join` beside the distinct values joined in an ordinal order (#182).

@@ -110,7 +110,7 @@ public sealed record FilteredLeftJoinTests
                 """
                 SELECT t0."Name", t1."Id" AS "OrderId"
                 FROM "Customer" AS t0
-                LEFT JOIN "Order" AS t1 ON (t0."Id" = t1."CustomerId") AND (t1."IsGift" IS NOT DISTINCT FROM TRUE)
+                LEFT JOIN "Order" AS t1 ON (t0."Id" = t1."CustomerId") AND (t1."IsGift" = TRUE)
                 """
             ),
             new PostgreSqlQuery(query).TextValue

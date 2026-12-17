@@ -193,8 +193,8 @@ public sealed record WindowFunctionTests
                     SELECT t0."Id", LAG(t0."Quantity", 1) OVER (ORDER BY t0."Id") AS "Previous"
                     FROM "Order" AS t0
                 ) AS t1
-                WHERE t1."Previous" IS NOT DISTINCT
-                FROM 2
+                WHERE t1."Previous" =
+                2
                 """
             ),
             new PostgreSqlQuery(query).TextValue

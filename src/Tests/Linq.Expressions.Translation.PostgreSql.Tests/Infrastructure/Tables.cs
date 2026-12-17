@@ -16,4 +16,6 @@ public static class Tables
     public static IQueryable<OrderLine> OrderLines => new CapturingQueryable<OrderLine>();
 
     public static IQueryable<Product> Products => new CapturingQueryable<Product>();
+
+    public static IQueryable<Reading> Readings => new CapturingQueryable<Reading>();
 }

@@ -96,8 +96,8 @@ public sealed record DefaultArrayExtremeTests
                 """
                 SELECT CASE WHEN (t0."Quantity" - 1) > 0 THEN 0 ELSE NULL END + t0."Id"
                 FROM "Order" AS t0
-                WHERE CASE WHEN COALESCE(t0."Priority", 1) > 0 THEN 0 ELSE NULL END IS NOT DISTINCT
-                FROM 0
+                WHERE CASE WHEN COALESCE(t0."Priority", 1) > 0 THEN 0 ELSE NULL END =
+                0
                 """
             ),
             new PostgreSqlQuery(query).TextValue

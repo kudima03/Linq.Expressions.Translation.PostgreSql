@@ -146,7 +146,7 @@ public sealed record ConditionalTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CASE WHEN t0."Priority" IS NOT DISTINCT FROM 3 THEN 'three' ELSE 'other' END
+                SELECT CASE WHEN t0."Priority" = 3 THEN 'three' ELSE 'other' END
                 FROM "Order" AS t0
                 """
             ),
@@ -447,7 +447,7 @@ public sealed record ConditionalTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CASE WHEN CASE WHEN t0."Quantity" = 5 THEN NULL ELSE t0."Quantity" END IS NOT DISTINCT FROM 1 THEN NULL ELSE CASE WHEN t0."Quantity" = 5 THEN NULL ELSE t0."Quantity" END END
+                SELECT CASE WHEN CASE WHEN t0."Quantity" = 5 THEN NULL ELSE t0."Quantity" END = 1 THEN NULL ELSE CASE WHEN t0."Quantity" = 5 THEN NULL ELSE t0."Quantity" END END
                 FROM "Order" AS t0
                 GROUP BY CASE WHEN t0."Quantity" = 5 THEN NULL ELSE t0."Quantity" END
                 """

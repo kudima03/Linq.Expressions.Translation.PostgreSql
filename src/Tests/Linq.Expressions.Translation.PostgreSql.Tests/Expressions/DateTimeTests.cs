@@ -1074,7 +1074,7 @@ public sealed record DateTimeTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE t0."ShippedOn" IS NOT DISTINCT FROM DATE '2024-05-01'
+                WHERE t0."ShippedOn" = DATE '2024-05-01'
                 """
             ),
             new PostgreSqlQuery(query).TextValue

@@ -352,7 +352,7 @@ public sealed record LogicalTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE t0."IsPaid" AND (t0."IsGift" IS NOT DISTINCT FROM TRUE)
+                WHERE t0."IsPaid" AND (t0."IsGift" = TRUE)
                 """
             ),
             new PostgreSqlQuery(query).TextValue

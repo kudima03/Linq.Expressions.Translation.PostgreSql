@@ -28,7 +28,7 @@ public sealed record TemporalConstructionEdgeCaseTests
                 """
                 SELECT t0."Id"
                 FROM "Order" AS t0
-                WHERE (t0."ShippedOn" IS NOT DISTINCT FROM DATE '2024-02-29') OR (t0."CreatedAt" < TIMESTAMP '2024-02-29 23:59:59.999999') OR (t0."DeliveryTime" = TIME '02:29:01.002003')
+                WHERE (t0."ShippedOn" = DATE '2024-02-29') OR (t0."CreatedAt" < TIMESTAMP '2024-02-29 23:59:59.999999') OR (t0."DeliveryTime" = TIME '02:29:01.002003')
                 """
             ),
             new PostgreSqlQuery(query).TextValue

@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Linq.Expressions.Translation.PostgreSql.Syntax;
 
 namespace Linq.Expressions.Translation.PostgreSql.Translation;
@@ -31,6 +32,27 @@ internal sealed partial class Translator
             && !_keys.Contains(value)
             ? zoned.Left
             : Zoned(value, type);
+    }
+
+    // DateTime.SpecifyKind keeps the ticks: the value is the timestamp it is, of the
+    // kind given, so that a column given the kind Utc is still the column, which an
+    // index on it serves, and is read at the UTC offset.
+    private SqlExpression Specified(MethodCallExpression call)
+    {
+        SqlExpression moment = Sql(call.Arguments[0]);
+        return call.Arguments[1] is not ConstantExpression { Value: DateTimeKind kind }
+                ? throw new NotSupportedException(
+                    "DateTime.SpecifyKind is translated with a constant kind: the kind of a value is not known to PostgreSQL, whose timestamp has none."
+                )
+            : kind == DateTimeKind.Local
+                ? throw new NotSupportedException(
+                    "DateTime.SpecifyKind with DateTimeKind.Local is not supported: the local time zone of the client is not known to PostgreSQL. Give the kind Utc or Unspecified."
+                )
+            : kind == DateTimeKind.Utc
+                ? moment.TimeKind == SqlKind.Utc ? moment
+                    : new SqlUtc(moment)
+            : moment.TimeKind == SqlKind.Unspecified ? moment
+            : new SqlUnkinded(moment);
     }
 
     private static NotSupportedException Unkinded()

@@ -330,7 +330,7 @@ public sealed record WhereTests
                 """
                 SELECT t0."Id", t0."Name", t0."Email", t0."Region", t0."IsActive"
                 FROM "Customer" AS t0
-                WHERE t0."Email" IS NOT DISTINCT FROM 'a@b.c'
+                WHERE t0."Email" = 'a@b.c'
                 """
             ),
             new PostgreSqlQuery(query).TextValue

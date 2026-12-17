@@ -222,6 +222,21 @@ public sealed class StatementIssueSemanticsTests(Database database)
         );
     }
 
+    [Fact]
+    public void ReadsAGuardedUtcGroupKeyAsAnInstant()
+    {
+        database.AssertSameRows(
+            Orders
+                .Where(o => o.PaidAt != null)
+                .GroupBy(o => (DateTime?)o.PaidAt!.Value.UtcDateTime)
+                .Select(g => new
+                {
+                    Offset = (DateTimeOffset?)(g.Key == null ? null : g.Key.Value),
+                    Count = g.Count(),
+                })
+        );
+    }
+
     // ERROR: function max(boolean) does not exist.
     [Fact]
     public void GroupsRowsOrderedByABoolean()

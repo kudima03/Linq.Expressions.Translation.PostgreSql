@@ -777,6 +777,7 @@ internal sealed partial class Translator
         return name == nameof(DateOnly.FromDayNumber)
                 ? DayOfNumber(Sql(call.Arguments[0]))
             : day && name == nameof(DateOnly.ToDateTime) ? DayAt(call)
+            : name == nameof(DateTime.SpecifyKind) ? Specified(call)
             : name == nameof(DateOnly.FromDateTime)
                 ? new SqlCast(Sql(call.Arguments[0]), day ? "date" : "time", call.Type)
             : day && name == nameof(DateOnly.AddDays)

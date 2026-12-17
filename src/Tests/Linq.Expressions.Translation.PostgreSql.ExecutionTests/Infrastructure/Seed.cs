@@ -465,6 +465,50 @@ public static class Seed
         },
     ];
 
+    // Timestamps taken for UTC at the bounds of a DateTime, to the microsecond (Npgsql
+    // writes DateTime.MinValue as -infinity), and
+    // in the gap and the overlap of a daylight-saving change of the local zone, one
+    // without the optional one.
+    public static IReadOnlyList<Reading> Readings { get; } =
+    [
+        new()
+        {
+            Id = 1,
+            TakenAt = new DateTime(1, 1, 1, 0, 0, 0, 0, 1),
+            CheckedAt = null,
+        },
+        new()
+        {
+            Id = 2,
+            TakenAt = new DateTime(9999, 12, 31, 23, 59, 59, 999, 999),
+            CheckedAt = new DateTime(9999, 12, 31, 23, 59, 59, 999, 999),
+        },
+        new()
+        {
+            Id = 3,
+            TakenAt = new DateTime(2024, 3, 10, 2, 30, 0),
+            CheckedAt = new DateTime(2024, 3, 10, 2, 30, 0, 0, 1),
+        },
+        new()
+        {
+            Id = 4,
+            TakenAt = new DateTime(2024, 11, 3, 1, 30, 0),
+            CheckedAt = new DateTime(2024, 11, 3, 1, 30, 0),
+        },
+        new()
+        {
+            Id = 5,
+            TakenAt = new DateTime(2024, 1, 1, 0, 0, 0),
+            CheckedAt = new DateTime(2024, 1, 1, 0, 0, 0),
+        },
+        new()
+        {
+            Id = 6,
+            TakenAt = new DateTime(2024, 1, 1, 23, 59, 59, 999, 999),
+            CheckedAt = new DateTime(1, 1, 1, 0, 0, 0, 0, 1),
+        },
+    ];
+
     // Each table with its rows, in the order the tables are created.
     public static IReadOnlyList<TableDefinition> Tables { get; } =
     [
@@ -475,6 +519,7 @@ public static class Seed
         new(typeof(Attachment), Attachments),
         new(typeof(Edge), Edges),
         new(typeof(Counter), Counters),
+        new(typeof(Reading), Readings),
     ];
 
     public static bool IsTable(Type type)

@@ -3,7 +3,11 @@ namespace Linq.Expressions.Translation.PostgreSql.Syntax;
 internal sealed class SqlIsNull(SqlExpression operand, bool negated)
     : SqlExpression(typeof(bool))
 {
-    public override IEnumerable<SqlExpression> Operands => [operand];
+    public override IEnumerable<SqlExpression> Operands => [Operand];
+
+    public SqlExpression Operand { get; } = operand;
+
+    public bool Negated { get; } = negated;
 
     public override bool IsCompound(SqlMode mode)
     {
@@ -13,7 +17,7 @@ internal sealed class SqlIsNull(SqlExpression operand, bool negated)
     public override void Render(SqlWriter writer, SqlMode mode)
     {
         _ = writer
-            .Operand(operand, SqlMode.Value)
-            .Append(negated ? " IS NOT NULL" : " IS NULL");
+            .Operand(Operand, SqlMode.Value)
+            .Append(Negated ? " IS NOT NULL" : " IS NULL");
     }
 }
