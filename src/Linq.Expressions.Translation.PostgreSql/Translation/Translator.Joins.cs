@@ -115,11 +115,7 @@ internal sealed partial class Translator
         );
         foreach (MethodCallExpression filter in group.Operators)
         {
-            condition = Logical(
-                "AND",
-                condition,
-                Scalar(Bind(Lambda(filter, 1), inner.Shape))
-            );
+            condition = And(condition, Scalar(Bind(Lambda(filter, 1), inner.Shape)));
         }
         return Attached(
             outer,
@@ -464,8 +460,12 @@ internal sealed partial class Translator
             : Compare("=", first, second);
     }
 
+    // A condition and the filter that comes before it in LINQ, which is tested first
+    // where the condition holds an operation left to the database to fail.
     private static SqlExpression Conjoined(SqlExpression first, SqlExpression? second)
     {
-        return second is null ? first : Logical("AND", first, second);
+        return second is null ? first
+            : IsDeferred(first) ? And(second, first)
+            : Logical("AND", first, second);
     }
 }

@@ -17,6 +17,10 @@ internal sealed class Evaluator(HashSet<Expression> candidates) : ExpressionVisi
     // branch of a conditional or the right operand of ??, && and ||.
     private bool _lazy;
 
+    // Set while visiting the body of a lambda, which is evaluated for each element
+    // that reaches it, as a branch is for each row that takes it.
+    private bool _body;
+
     public static Expression Evaluate(Expression expression)
     {
         Nominator nominator = new();
@@ -108,6 +112,15 @@ internal sealed class Evaluator(HashSet<Expression> candidates) : ExpressionVisi
             : extreme;
     }
 
+    protected override Expression VisitLambda<T>(Expression<T> node)
+    {
+        bool body = _body;
+        _body = true;
+        Expression visited = base.VisitLambda(node);
+        _body = body;
+        return visited;
+    }
+
     private Expression Lazily(Expression node)
     {
         bool lazy = _lazy;
@@ -135,7 +148,10 @@ internal sealed class Evaluator(HashSet<Expression> candidates) : ExpressionVisi
 
     // An operand that fails where it may not be reached is left to the database, with
     // the constants below it folded; a nested operation that fails is left the same
-    // way as the children are visited.
+    // way as the children are visited. In the body of a lambda that is an operation
+    // of single values on single values, which the database computes as it does
+    // those of a row: one on or into a captured object or sequence fails here with
+    // its exception, as the database has no such value to fail on.
     private Expression Evaluated(Expression node)
     {
         object? value;
@@ -143,7 +159,7 @@ internal sealed class Evaluator(HashSet<Expression> candidates) : ExpressionVisi
         {
             value = Value(node);
         }
-        catch (Exception) when (_lazy)
+        catch (Exception) when (_lazy || (_body && IsComputed(node)))
         {
             return Deferred(base.Visit(node));
         }
@@ -159,13 +175,7 @@ internal sealed class Evaluator(HashSet<Expression> candidates) : ExpressionVisi
     // is a failed operation itself, deferred already.
     private static Expression Deferred(Expression operation)
     {
-        List<Expression> operands = [];
-        _ = new Operands(operand =>
-        {
-            operands.Add(operand);
-            return operand;
-        }).Visit(operation);
-        if (operands.Any(operand => operand is not ConstantExpression))
+        if (OperandsOf(operation).Any(operand => operand is not ConstantExpression))
         {
             return operation;
         }
@@ -179,6 +189,30 @@ internal sealed class Evaluator(HashSet<Expression> candidates) : ExpressionVisi
             deferred = true;
             return new DeferredConstant((ConstantExpression)operand);
         }).Visit(operation)!;
+    }
+
+    private static bool IsComputed(Expression operation)
+    {
+        List<Expression> operands = OperandsOf(operation);
+        return IsSingle(operation.Type)
+            && operands.Count > 0
+            && operands.All(operand => IsSingle(operand.Type));
+    }
+
+    private static bool IsSingle(Type type)
+    {
+        return !type.IsArray && ScalarTypes.IsScalar(type);
+    }
+
+    private static List<Expression> OperandsOf(Expression operation)
+    {
+        List<Expression> operands = [];
+        _ = new Operands(operand =>
+        {
+            operands.Add(operand);
+            return operand;
+        }).Visit(operation);
+        return operands;
     }
 
     private static object? Value(Expression node)
