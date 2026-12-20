@@ -1053,13 +1053,15 @@ internal sealed partial class Translator
         }
     }
 
-    // A style is a constant set of flags; a culture has to be the invariant one.
+    // A style is a constant set of flags; a culture has to be the invariant one itself:
+    // Equals compares names, so a copy of it with another separator, sign or date
+    // pattern would be taken for it.
     private static bool IsInvariant(Expression option)
     {
         return option is ConstantExpression { Value: object value }
             && (
                 value is NumberStyles or DateTimeStyles
-                || value.Equals(CultureInfo.InvariantCulture)
+                || ReferenceEquals(value, CultureInfo.InvariantCulture)
             );
     }
 
