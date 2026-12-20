@@ -5,6 +5,12 @@ All notable changes to `Linq.Expressions.Translation.PostgreSql` are documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `Parse` with a copy of `CultureInfo.InvariantCulture` was translated as the invariant parse, because the provider was compared with `Equals`, which compares the name of a culture: `double.Parse("0.1", comma)` with a decimal separator of `,` is `1` in memory and was `0.1` translated, `int.Parse("-1", tilde)` with another negative sign throws there and returned a value, and `DateOnly.Parse("02/29/2024", dayFirst)` with another short date pattern throws there and returned the date. Only the invariant culture itself is read as the invariant one, and any other provider, a copy of it and `new CultureInfo("")` included, is rejected as the current-culture overloads are (#175).
+
 ## [0.1.0-preview.0.11.3] - 2026-12-17
 
 ### Added

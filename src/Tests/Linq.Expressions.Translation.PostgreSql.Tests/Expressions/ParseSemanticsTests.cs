@@ -429,6 +429,89 @@ public sealed record ParseSemanticsTests
     }
 
     [Fact]
+    public void RejectsParsingWithCopyOfInvariantCultureWithOtherDecimalSeparator()
+    {
+        CultureInfo comma = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        comma.NumberFormat.NumberDecimalSeparator = ",";
+        Expression query = Orders.Select(o => double.Parse(o.Number, comma)).Expression;
+
+        NotSupportedException exception = Assert.Throws<NotSupportedException>(() =>
+            new PostgreSqlQuery(query).TextValue
+        );
+        Assert.Contains("Parse", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RejectsParsingWithCopyOfInvariantCultureWithOtherNegativeSign()
+    {
+        CultureInfo tilde = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        tilde.NumberFormat.NegativeSign = "~";
+        Expression query = Orders.Select(o => int.Parse(o.Number, tilde)).Expression;
+
+        NotSupportedException exception = Assert.Throws<NotSupportedException>(() =>
+            new PostgreSqlQuery(query).TextValue
+        );
+        Assert.Contains("Parse", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RejectsParsingWithCopyOfInvariantCultureWithOtherShortDatePattern()
+    {
+        CultureInfo dayFirst = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        dayFirst.DateTimeFormat.ShortDatePattern = "dd/MM/yyyy";
+        Expression query = Orders
+            .Select(o => DateOnly.Parse(o.Number, dayFirst))
+            .Expression;
+
+        NotSupportedException exception = Assert.Throws<NotSupportedException>(() =>
+            new PostgreSqlQuery(query).TextValue
+        );
+        Assert.Contains("Parse", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RejectsParsingWithUnmodifiedCopyOfInvariantCulture()
+    {
+        CultureInfo copy = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        Expression query = Orders.Select(o => double.Parse(o.Number, copy)).Expression;
+
+        NotSupportedException exception = Assert.Throws<NotSupportedException>(() =>
+            new PostgreSqlQuery(query).TextValue
+        );
+        Assert.Contains("Parse", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RejectsParsingWithCultureOfEmptyName()
+    {
+        CultureInfo empty = new CultureInfo("");
+        Expression query = Orders.Select(o => double.Parse(o.Number, empty)).Expression;
+
+        NotSupportedException exception = Assert.Throws<NotSupportedException>(() =>
+            new PostgreSqlQuery(query).TextValue
+        );
+        Assert.Contains("Parse", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ParsesWithInvariantCultureHeldInVariable()
+    {
+        CultureInfo invariant = CultureInfo.InvariantCulture;
+        Expression query = Orders
+            .Select(o => double.Parse(o.Number, invariant))
+            .Expression;
+
+        Assert.Equal(
+            new PostgreSqlQuery(
+                Orders
+                    .Select(o => double.Parse(o.Number, CultureInfo.InvariantCulture))
+                    .Expression
+            ).TextValue,
+            new PostgreSqlQuery(query).TextValue
+        );
+    }
+
+    [Fact]
     public void RejectsParsingIntoDuration()
     {
         Expression query = Orders
