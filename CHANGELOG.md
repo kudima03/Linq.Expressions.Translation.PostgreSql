@@ -26,6 +26,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `PostgreSqlTimeZone` marks `AT TIME ZONE` of a zone that a value names, a constant, a captured value or a column: `LocalTime(instant, zone)` is the local time of an instant (`instant AT TIME ZONE zone`), `Instant(local, zone)` the instant of a local time as PostgreSQL reads it (`local AT TIME ZONE zone`: the second of a repeated time, and a skipped one by the offset from before the change), and `FirstInstant(local, zone)` the first instant at which the clocks of the zone show the local time or a later one. The zone is a name of the IANA database; an abbreviation (`MSK`), an offset or a POSIX rule (`UTC+3`, which PostgreSQL puts west of UTC) fails the statement as an unknown name does, and so does a result outside the years 0001 to 9999. A null time or zone is `NULL`.
 
+## [Unreleased]
+
+### Added
+
+- `ElementAtOrDefault(position)` of a sorted group is translated, with a position computed from other aggregates of the group: `(ARRAY_AGG(value ORDER BY ...) FILTER (WHERE ...))[position + 1]`. A percentile is written with it, without `PERCENTILE_CONT`, which interpolates in double precision. `Order` and `OrderDescending` of a group are translated as `OrderBy` and `OrderByDescending` are.
+- `GroupBy` over the values of a group and over an array column, which counts how often each value occurs: a subquery over `UNNEST(ARRAY_AGG(value) FILTER (WHERE ...))`, which reads no table again.
+- `Order`, `OrderDescending`, `OrderBy` and `OrderByDescending` of the rows of a window's frame by the value read of them, with `ElementAtOrDefault(position)`: `(ARRAY_SORT(ARRAY_AGG(value) OVER (...)))[position + 1]`, which needs PostgreSQL 18 or later. `ToArray` of the rows of a frame is `ARRAY_AGG(value) OVER (...)`, and a `Select` after the `Over` that reads such an array reads it from a derived table.
+
 ## [0.1.0-preview.0.11.4] - 2026-12-21
 
 ### Fixed

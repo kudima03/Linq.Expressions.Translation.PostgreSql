@@ -307,10 +307,9 @@ internal sealed partial class Translator
 
     private SelectQuery Select(SqlQuery source, LambdaExpression selector)
     {
-        SelectQuery query = Open(
-            source,
-            Barrier.Distinct | Barrier.Projection | Naming(selector)
-        );
+        SelectQuery query = IsListed(source)
+            ? Wrap(source)
+            : Open(source, Barrier.Distinct | Barrier.Projection | Naming(selector));
         SelectQuery? window = _window;
         _window = query;
         query.Shape = Bind(selector, query.Shape);
