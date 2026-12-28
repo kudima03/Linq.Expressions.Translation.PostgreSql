@@ -8,32 +8,24 @@ namespace Linq.Expressions.Translation.PostgreSql.Tests.Markers;
 // subtrees of a query.
 public sealed record MarkerTests
 {
-    private static readonly Type[] Markers =
-    [
-        typeof(PostgreSqlWindows),
-        typeof(PostgreSqlRecursion),
-        typeof(PostgreSqlTimeZone),
-    ];
+    private static IEnumerable<MethodInfo> Markers =>
+        new[]
+        {
+            typeof(PostgreSqlWindows),
+            typeof(PostgreSqlRecursion),
+            typeof(PostgreSqlRegex),
+            typeof(PostgreSqlText),
+            typeof(PostgreSqlTimeZone),
+        }.SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static));
 
-    public static TheoryData<string> Methods =>
-        [
-            .. Markers
-                .SelectMany(type =>
-                    type.GetMethods(BindingFlags.Public | BindingFlags.Static)
-                )
-                .Select(Name),
-        ];
+    public static TheoryData<string> Methods => [.. Markers.Select(Name)];
 
     [Theory]
     [MemberData(nameof(Methods))]
     public void ThrowsWhenCalled(string name)
     {
-        MethodInfo method = Markers
-            .SelectMany(type =>
-                type.GetMethods(BindingFlags.Public | BindingFlags.Static)
-            )
-            .Single(candidate => Name(candidate) == name);
-        MethodInfo closed = method.IsGenericMethodDefinition
+        MethodInfo method = Markers.Single(candidate => Name(candidate) == name);
+        MethodInfo closed = method.IsGenericMethod
             ? method.MakeGenericMethod([
                 .. method.GetGenericArguments().Select(_ => typeof(int)),
             ])

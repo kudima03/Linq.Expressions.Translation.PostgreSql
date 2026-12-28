@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PostgreSqlRegex`, a marker of PostgreSQL's regular expressions, whose dialect is not that of .NET's `Regex`: `RegexpLike(text, pattern)` is `text COLLATE "C" ~ pattern`, `RegexpSubstr(text, pattern[, subexpression])` the first match or one of its groups (`REGEXP_SUBSTR`, PostgreSQL 15 or later), NULL when there is none, and `RegexpReplace(text, pattern, replacement)` every match replaced (`REGEXP_REPLACE(..., 'g')`). The text is matched in the `"C"` collation, so that classes and case are ASCII whatever the locale of the database, and the text read is in the collation of the database again.
+- `Min` and `Max` of `Guid` values, over a query, a group, a filter and the rows of a window, `MinBy` and `MaxBy` with a `Guid` key or a tuple key that has one, and `Max` / `Min` of an array of a few `Guid` values. They were refused as if PostgreSQL ordered uuids differently from .NET, which it does not: `Guid.CompareTo` compares the fields as unsigned numbers in the order they are written, and PostgreSQL the bytes in that order. PostgreSQL only has no `min(uuid)` and `max(uuid)` (`42883`), so the extreme is taken of the texts, whose lowercase hexadecimal digits are in the same order in the `"C"` collation: `CAST(MIN(CAST(x AS text) COLLATE "C") AS uuid)`. `MinBy` and `MaxBy` order by the uuid, and an array is `GREATEST` / `LEAST`.
+- `Math.Round` of a `decimal` half to even to digits computed for each row (`Math.Round(x.Total, x.Digits)`), scaled by `POWER(CAST(10 AS numeric), digits)`, which is exact. It was refused with a message that named the expression of the digits, `The expression node 'Convert' is not supported`, for example, though no conversion was the reason; away from zero, computed digits were already translated. A `double` is still rounded to constant digits only, and the message says so.
+
+## [Unreleased]
+
+### Added
+
+- `PostgreSqlText`, the text functions of PostgreSQL that no .NET member computes. `Upper`, `Lower` and `Casefold` are the default case conversions and the full case folding of Unicode, without a language: `UPPER(text COLLATE "pg_unicode_fast") COLLATE "default"`, `LOWER(...)` and `CASEFOLD(...)`, from PostgreSQL 18 on. `RemoveCharacters(text, ranges)` removes ranges of characters, `REGEXP_REPLACE(text, '[\u0300-\u036f]', '', 'g')`. `Lpad`, `Rpad` and `SplitPart` are `LPAD`, `RPAD` and `SPLIT_PART`, which cut a text longer than the length and read a missing part as the empty text.
+- `PadLeft` and `PadRight` are translated, as `LPAD(text, GREATEST(width, LENGTH(text)), fill)` and `RPAD(...)`, and `string.Concat(Enumerable.Repeat(value, count))` and `new string(character, count)` as `REPEAT(...)`. A negative width or count fails on the server, as .NET throws.
+
+## [Unreleased]
+
+### Added
+
 - `PostgreSqlTimeZone` marks `AT TIME ZONE` of a zone that a value names, a constant, a captured value or a column: `LocalTime(instant, zone)` is the local time of an instant (`instant AT TIME ZONE zone`), `Instant(local, zone)` the instant of a local time as PostgreSQL reads it (`local AT TIME ZONE zone`: the second of a repeated time, and a skipped one by the offset from before the change), and `FirstInstant(local, zone)` the first instant at which the clocks of the zone show the local time or a later one. The zone is a name of the IANA database; an abbreviation (`MSK`), an offset or a POSIX rule (`UTC+3`, which PostgreSQL puts west of UTC) fails the statement as an unknown name does, and so does a result outside the years 0001 to 9999. A null time or zone is `NULL`.
 
 ## [0.1.0-preview.0.11.4] - 2026-12-21

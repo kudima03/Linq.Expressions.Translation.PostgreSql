@@ -21,6 +21,7 @@ internal sealed partial class Translator
         typeof(int),
         typeof(long),
         typeof(decimal),
+        typeof(Guid),
         typeof(DateOnly),
         typeof(TimeOnly),
         typeof(DateTime),
@@ -262,10 +263,6 @@ internal sealed partial class Translator
         if (array.Expressions.Count == 0 || (call.Arguments.Count > 1 && !compared))
         {
             throw Unsupported.Method(call.Method);
-        }
-        if (element == typeof(Guid))
-        {
-            throw Unsupported.Uuids(name);
         }
         if (
             compared
