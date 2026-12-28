@@ -153,6 +153,16 @@ internal sealed partial class Translator
                             Valued(Plain(() => Terminal(Correlated(group), call)), call)
                         )
                     : group.Then(call)
+            : source is ElementsShape grouped
+                ? Terminals.Contains(call.Method.Name)
+                        ? new ScalarShape(
+                            Valued(Plain(() => Terminal(Correlated(grouped), call)), call)
+                        )
+                    : grouped.Then(call)
+            : source is ScalarShape { Value.Type.IsArray: true } listed
+            && listed.Value.Type != typeof(byte[])
+            && call.Method.Name == nameof(Enumerable.GroupBy)
+                ? Elements(listed.Value).Then(call)
             : source is ScalarShape { Value: SqlConstant or { Type.IsArray: true } } items
             && Matched(call) is Expression item
                 ? new ScalarShape(Membership(items.Value, Sql(item)))

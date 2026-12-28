@@ -40,7 +40,9 @@ internal sealed partial class Translator
     {
         return call.Method.Name switch
         {
-            nameof(Enumerable.OrderBy)
+            nameof(Enumerable.Order)
+            or nameof(Enumerable.OrderDescending)
+            or nameof(Enumerable.OrderBy)
             or nameof(Enumerable.OrderByDescending)
             or nameof(Enumerable.ThenBy)
             or nameof(Enumerable.ThenByDescending) => Sorted(group, element, call),
@@ -50,6 +52,9 @@ internal sealed partial class Translator
             or nameof(Enumerable.LastOrDefault) => new ScalarShape(
                 Earliest(group, element, call)
             ),
+            nameof(Enumerable.ElementAt) or nameof(Enumerable.ElementAtOrDefault) =>
+                new ScalarShape(ElementAt(group, element, call)),
+            nameof(Enumerable.GroupBy) => Elements(group, element, call).Then(call),
             _ => throw Unsupported.Method(call.Method),
         };
     }
@@ -69,8 +74,10 @@ internal sealed partial class Translator
                 $"'{name}' of a group already ordered is not supported; order it once with OrderBy and ThenBy."
             );
         }
+        bool itself =
+            name is nameof(Enumerable.Order) or nameof(Enumerable.OrderDescending);
         TextOrder order = Sorted(call);
-        if (call.Arguments.Count > 2 && order == TextOrder.Collated)
+        if (call.Arguments.Count > (itself ? 1 : 2) && order == TextOrder.Collated)
         {
             throw Unsupported.Method(call.Method);
         }
@@ -78,7 +85,7 @@ internal sealed partial class Translator
         List<Ordering> keys =
         [
             .. group.Order ?? [],
-            .. Bind(Lambda(call, 1), element)
+            .. (itself ? element : Bind(Lambda(call, 1), element))
                 .Columns()
                 .Where(column => column.Value is not SqlConstant)
                 .SelectMany(column =>
@@ -125,11 +132,7 @@ internal sealed partial class Translator
                 $"'{name}' of a filtered group is not supported: where no element is left, .NET throws; use {name}OrDefault."
             );
         }
-        SqlExpression value = element is ScalarShape scalar
-            ? Argument(scalar.Value)
-            : throw new NotSupportedException(
-                $"'{name}' of a group is translated for a single value only: select the value before {name}."
-            );
+        SqlExpression value = Selected(element, call);
         // The first of the distinct values is the first value; the last of them is
         // the one that occurs first the latest, not the last value.
         SqlExpression first =
