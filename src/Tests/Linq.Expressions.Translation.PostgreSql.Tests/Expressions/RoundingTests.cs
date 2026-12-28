@@ -237,12 +237,59 @@ public sealed record RoundingTests
     }
 
     [Fact]
-    public void RejectsRoundingToComputedDigits()
+    public void RoundsDecimalToComputedDigitsHalfToEven()
     {
         Expression query = Orders.Select(o => Math.Round(o.Total, o.Quantity)).Expression;
 
-        _ = Assert.Throws<NotSupportedException>(() =>
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT TRIM_SCALE(CASE WHEN (ABS((t0."Total" * POWER(CAST(10 AS numeric), t0."Quantity")) - TRUNC(t0."Total" * POWER(CAST(10 AS numeric), t0."Quantity"))) = 0.5) AND (MOD(TRUNC(t0."Total" * POWER(CAST(10 AS numeric), t0."Quantity")), 2) = 0) THEN TRUNC(t0."Total", t0."Quantity") ELSE ROUND(t0."Total", t0."Quantity") END)
+                FROM "Order" AS t0
+                """
+            ),
             new PostgreSqlQuery(query).TextValue
+        );
+    }
+
+    [Fact]
+    public void RoundsDecimalToNarrowedDigits()
+    {
+        Expression query = Orders
+            .Select(o =>
+                Math.Round(
+                    o.Total,
+                    (int)Math.Min(o.Points, 28L),
+                    MidpointRounding.AwayFromZero
+                )
+            )
+            .Expression;
+
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT ROUND(t0."Total", CAST(LEAST(t0."Points", 28) AS integer))
+                FROM "Order" AS t0
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
+    }
+
+    [Fact]
+    public void RejectsRoundingDoubleToComputedDigits()
+    {
+        Expression query = Orders
+            .Select(o => Math.Round(o.Weight, o.Quantity))
+            .Expression;
+
+        NotSupportedException exception = Assert.Throws<NotSupportedException>(() =>
+            new PostgreSqlQuery(query).TextValue
+        );
+        Assert.Contains(
+            "computed number of digits",
+            exception.Message,
+            StringComparison.Ordinal
         );
     }
 }
