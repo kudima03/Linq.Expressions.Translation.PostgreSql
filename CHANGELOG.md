@@ -5,6 +5,14 @@ All notable changes to `Linq.Expressions.Translation.PostgreSql` are documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `ElementAtOrDefault(position)` of a sorted group is translated, with a position computed from other aggregates of the group: `(ARRAY_AGG(value ORDER BY ...) FILTER (WHERE ...))[position + 1]`. A percentile is written with it, without `PERCENTILE_CONT`, which interpolates in double precision. `Order` and `OrderDescending` of a group are translated as `OrderBy` and `OrderByDescending` are.
+- `GroupBy` over the values of a group and over an array column, which counts how often each value occurs: a subquery over `UNNEST(ARRAY_AGG(value) FILTER (WHERE ...))`, which reads no table again.
+- `Order`, `OrderDescending`, `OrderBy` and `OrderByDescending` of the rows of a window's frame by the value read of them, with `ElementAtOrDefault(position)`: `(ARRAY_SORT(ARRAY_AGG(value) OVER (...)))[position + 1]`, which needs PostgreSQL 18 or later. `ToArray` of the rows of a frame is `ARRAY_AGG(value) OVER (...)`, and a `Select` after the `Over` that reads such an array reads it from a derived table.
+
 ## [0.1.0-preview.0.11.4] - 2026-12-21
 
 ### Fixed
