@@ -327,34 +327,49 @@ public sealed record MinByMaxByTests
     }
 
     [Fact]
-    public void RejectsTupleKeyWithGuidMember()
+    public void TakesRowByGuidKey()
     {
-        Expression query = Orders.Executed(q =>
-            q.MaxBy(o => new ValueTuple<int, Guid>(o.Id, o.TrackingId))
-        );
+        Expression query = Orders
+            .Select(o => new { o.Id, Tracking = (Guid?)o.TrackingId })
+            .Executed(q => q.MinBy(o => o.Tracking));
 
-        NotSupportedException exception = Assert.Throws<NotSupportedException>(() =>
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT t0."Id", t0."TrackingId" AS "Tracking"
+                FROM "Order" AS t0
+                ORDER BY t0."TrackingId"
+                LIMIT 1
+                """
+            ),
             new PostgreSqlQuery(query).TextValue
-        );
-        Assert.Contains(
-            "'MaxBy' of Guid values",
-            exception.Message,
-            StringComparison.Ordinal
         );
     }
 
     [Fact]
-    public void RejectsGuidKey()
+    public void TakesRowByTupleKeyWithGuidMember()
     {
-        Expression query = Orders.Executed(q => q.MinBy(o => o.TrackingId));
+        Expression query = Orders
+            .Select(o => new
+            {
+                o.Id,
+                o.CustomerId,
+                o.TrackingId,
+            })
+            .Executed(q =>
+                q.MaxBy(o => new ValueTuple<int, Guid>(o.CustomerId, o.TrackingId))
+            );
 
-        NotSupportedException exception = Assert.Throws<NotSupportedException>(() =>
+        Assert.Equal(
+            Sql.Valid(
+                """
+                SELECT t0."Id", t0."CustomerId", t0."TrackingId"
+                FROM "Order" AS t0
+                ORDER BY t0."CustomerId" DESC, t0."TrackingId" DESC
+                LIMIT 1
+                """
+            ),
             new PostgreSqlQuery(query).TextValue
-        );
-        Assert.Contains(
-            "'MinBy' of Guid values",
-            exception.Message,
-            StringComparison.Ordinal
         );
     }
 }

@@ -255,6 +255,7 @@ internal sealed class Evaluator(HashSet<Expression> candidates) : ExpressionVisi
                 )
             && !node.Type.IsByRefLike
             && !IsQueryOperator(node)
+            && !IsRegex(node)
             && !IsTextFunction(node)
             && !IsEnumeration(node)
             && !IsClock(node);
@@ -311,6 +312,13 @@ internal sealed class Evaluator(HashSet<Expression> candidates) : ExpressionVisi
                 || call.Method.DeclaringType == typeof(PostgreSqlWindows)
                 || call.Method.DeclaringType == typeof(PostgreSqlRecursion)
             );
+    }
+
+    // PostgreSQL's regular expressions, which nothing computes in memory.
+    private static bool IsRegex(Expression node)
+    {
+        return node is MethodCallExpression call
+            && call.Method.DeclaringType == typeof(PostgreSqlRegex);
     }
 
     // Visits the operands of an operation, not what is below them.

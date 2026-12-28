@@ -13,6 +13,7 @@ public sealed record MarkerTests
         {
             typeof(PostgreSqlWindows),
             typeof(PostgreSqlRecursion),
+            typeof(PostgreSqlRegex),
             typeof(PostgreSqlText),
         }.SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static));
 
