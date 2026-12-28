@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `PostgreSqlText`, the text functions of PostgreSQL that no .NET member computes. `Upper`, `Lower` and `Casefold` are the default case conversions and the full case folding of Unicode, without a language: `UPPER(text COLLATE "pg_unicode_fast") COLLATE "default"`, `LOWER(...)` and `CASEFOLD(...)`, from PostgreSQL 18 on. `RemoveCharacters(text, ranges)` removes ranges of characters, `REGEXP_REPLACE(text, '[\u0300-\u036f]', '', 'g')`. `Lpad`, `Rpad` and `SplitPart` are `LPAD`, `RPAD` and `SPLIT_PART`, which cut a text longer than the length and read a missing part as the empty text.
 - `PadLeft` and `PadRight` are translated, as `LPAD(text, GREATEST(width, LENGTH(text)), fill)` and `RPAD(...)`, and `string.Concat(Enumerable.Repeat(value, count))` and `new string(character, count)` as `REPEAT(...)`. A negative width or count fails on the server, as .NET throws.
 
+## [Unreleased]
+
+### Added
+
+- `PostgreSqlTimeZone` marks `AT TIME ZONE` of a zone that a value names, a constant, a captured value or a column: `LocalTime(instant, zone)` is the local time of an instant (`instant AT TIME ZONE zone`), `Instant(local, zone)` the instant of a local time as PostgreSQL reads it (`local AT TIME ZONE zone`: the second of a repeated time, and a skipped one by the offset from before the change), and `FirstInstant(local, zone)` the first instant at which the clocks of the zone show the local time or a later one. The zone is a name of the IANA database; an abbreviation (`MSK`), an offset or a POSIX rule (`UTC+3`, which PostgreSQL puts west of UTC) fails the statement as an unknown name does, and so does a result outside the years 0001 to 9999. A null time or zone is `NULL`.
+
 ## [0.1.0-preview.0.11.4] - 2026-12-21
 
 ### Fixed

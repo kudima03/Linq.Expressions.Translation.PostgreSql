@@ -67,6 +67,7 @@ internal sealed partial class Translator
             : owner == typeof(PostgreSqlWindows) ? WindowFunction(call)
             : owner == typeof(PostgreSqlRegex) ? Regex(call)
             : owner == typeof(PostgreSqlText) ? TextFunction(call)
+            : owner == typeof(PostgreSqlTimeZone) ? InZone(call)
             : name == nameof(Equals) && call.Method.GetParameters().All(IsComparable)
                 ? Equated(call)
             : name == nameof(ToString) && call.Arguments.Count == 0 ? Stringified(call)

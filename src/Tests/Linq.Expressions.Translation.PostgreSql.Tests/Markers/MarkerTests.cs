@@ -15,6 +15,7 @@ public sealed record MarkerTests
             typeof(PostgreSqlRecursion),
             typeof(PostgreSqlRegex),
             typeof(PostgreSqlText),
+            typeof(PostgreSqlTimeZone),
         }.SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static));
 
     public static TheoryData<string> Methods => [.. Markers.Select(Name)];

@@ -23,6 +23,16 @@ public static partial class Reference
                 call.Arguments.Select(visit)
             );
         }
+        if (owner == typeof(PostgreSqlTimeZone))
+        {
+            return Expression.Call(
+                typeof(MemoryTimeZone).GetMethod(
+                    call.Method.Name,
+                    [.. call.Arguments.Select(argument => argument.Type)]
+                )!,
+                call.Arguments.Select(visit)
+            );
+        }
         if (
             owner == typeof(PostgreSqlWindows)
             && call.Method.Name == nameof(PostgreSqlWindows.Over)
