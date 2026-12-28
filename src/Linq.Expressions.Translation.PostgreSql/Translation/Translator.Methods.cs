@@ -327,6 +327,8 @@ internal sealed partial class Translator
             (nameof(string.Format), _) => Formatted(call),
             (nameof(string.Join), 2) => Separated(call),
             (nameof(string.Normalize), _) => Normalized(call),
+            (nameof(string.PadLeft), _) => Padded("LPAD", call),
+            (nameof(string.PadRight), _) => Padded("RPAD", call),
             _ => throw Unsupported.Method(call.Method),
         };
     }

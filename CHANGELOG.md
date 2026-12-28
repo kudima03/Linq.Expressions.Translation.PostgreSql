@@ -5,6 +5,12 @@ All notable changes to `Linq.Expressions.Translation.PostgreSql` are documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `PadLeft` and `PadRight` are translated, as `LPAD(text, GREATEST(width, LENGTH(text)), fill)` and `RPAD(...)`, and `string.Concat(Enumerable.Repeat(value, count))` and `new string(character, count)` as `REPEAT(...)`. A negative width or count fails on the server, as .NET throws.
+
 ## [0.1.0-preview.0.11.4] - 2026-12-21
 
 ### Fixed
