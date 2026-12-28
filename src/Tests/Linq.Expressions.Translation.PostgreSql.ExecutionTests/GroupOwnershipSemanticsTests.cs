@@ -18,9 +18,7 @@ public sealed class GroupOwnershipSemanticsTests(Database database)
                     .Where(o => o.CustomerId == c.Id)
                     .GroupBy(o => o.Quantity)
                     .OrderBy(g => g.Key)
-                    .Select(g =>
-                        g.Select(o => c.Id).GroupBy(v => v).Select(v => v.Count()).Max()
-                    )
+                    .Select(g => g.Select(o => c.Id).GroupBy(v => v).Max(v => v.Count()))
                     .FirstOrDefault(),
             })
         );
@@ -36,7 +34,7 @@ public sealed class GroupOwnershipSemanticsTests(Database database)
                 {
                     g.Key,
                     Number = g.Select(o => 1).GroupBy(v => v).Count(),
-                    Most = g.Select(o => 1).GroupBy(v => v).Select(v => v.Count()).Max(),
+                    Most = g.Select(o => 1).GroupBy(v => v).Max(v => v.Count()),
                     Text = g.Select(o => "x")
                         .GroupBy(v => v)
                         .Select(v => v.Key)
