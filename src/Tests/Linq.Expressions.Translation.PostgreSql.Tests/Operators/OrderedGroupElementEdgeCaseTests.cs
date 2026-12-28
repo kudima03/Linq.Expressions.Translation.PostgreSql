@@ -289,12 +289,9 @@ public sealed record OrderedGroupElementEdgeCaseTests
             g => g.OrderBy(o => o.Id).Select(o => new { o.Id, o.Number }).First(),
             g => g.OrderBy(o => o.Id).Select(o => o.Id).Single(),
             g => g.OrderBy(o => o.Id).Select(o => o.Id).SingleOrDefault(),
-            g => g.OrderBy(o => o.Id).Select(o => o.Id).ElementAtOrDefault(0),
             g => g.OrderBy(o => o.Id).Select(o => o.Id).Last(id => id > 1),
             g => g.OrderBy(o => o.Id).Select(o => o.Id).LastOrDefault(-1),
             g => g.OrderBy(o => "x").ThenBy(o => 2).Select(o => o.Id).Last(),
-            g => g.Select(o => o.Id).Order().First(),
-            g => g.Select(o => o.Id).OrderDescending().Last(),
             g =>
                 g.OrderBy(o => o.Note, StringComparer.CurrentCulture)
                     .Select(o => o.Id)

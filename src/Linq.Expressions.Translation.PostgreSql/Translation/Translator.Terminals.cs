@@ -258,16 +258,14 @@ internal sealed partial class Translator
     {
         SelectQuery query = Open(source, Barrier.Paging | Barrier.Distinct);
         Shape key = Bind(Lambda(call, 1), query.Shape);
-        return key.Columns().Any(column => IsUuid(column.Value.Type))
-            ? throw Unsupported.Uuids(call.Method.Name)
-            : Ordered(
-                query,
-                key,
-                call.Method.Name == nameof(Queryable.MaxBy),
-                false,
-                Sorted(call),
-                key is ScalarShape
-            );
+        return Ordered(
+            query,
+            key,
+            call.Method.Name == nameof(Queryable.MaxBy),
+            false,
+            Sorted(call),
+            key is ScalarShape
+        );
     }
 
     private static bool IsUuid(Type type)
@@ -488,12 +486,18 @@ internal sealed partial class Translator
                 );
             }
             return IsFloating(value.Type)
-                ? Negated(
-                    Extremal(
-                        name == nameof(Queryable.Max) ? "MIN" : "MAX",
-                        Negated(value)
+                    ? Negated(
+                        Extremal(
+                            name == nameof(Queryable.Max) ? "MIN" : "MAX",
+                            Negated(value)
+                        )
                     )
-                )
+                : IsUuid(value.Type)
+                    ? new SqlCast(
+                        Extremal(name.ToUpperInvariant(), Written(value)),
+                        "uuid",
+                        type
+                    )
                 : Extremal(Extreme(name, value.Type), value);
         }
         // The mean of integers is a numeric, of their type until it is converted.
@@ -518,14 +522,22 @@ internal sealed partial class Translator
             : Mean(value);
     }
 
-    // PostgreSQL has no MIN or MAX of boolean or uuid: booleans have BOOL_AND and
-    // BOOL_OR, and uuids order differently in .NET.
+    // PostgreSQL has no MIN or MAX of boolean: booleans have BOOL_AND and BOOL_OR.
     private static string Extreme(string name, Type type)
     {
-        return ScalarTypes.Underlying(type) == typeof(bool)
-                ? (name == nameof(Queryable.Max) ? "BOOL_OR" : "BOOL_AND")
-            : IsUuid(type) ? throw Unsupported.Uuids(name)
-            : name.ToUpperInvariant();
+        return ScalarTypes.Underlying(type) != typeof(bool) ? name.ToUpperInvariant()
+            : name == nameof(Queryable.Max) ? "BOOL_OR"
+            : "BOOL_AND";
+    }
+
+    // PostgreSQL has no MIN or MAX of uuid either, though it orders uuids as .NET
+    // does: by their bytes in the order they are written, which Guid.CompareTo
+    // compares as unsigned numbers. The digits of a uuid, always lowercase, are in
+    // that order in the "C" collation, so the extreme of the uuids is that of their
+    // texts, over a group, a filter or a frame alike.
+    private static SqlCollation Written(SqlExpression uuid)
+    {
+        return new SqlCollation(new SqlCast(uuid, "text", typeof(string)));
     }
 
     private SelectQuery Unmatched(SqlQuery source, MethodCallExpression call)

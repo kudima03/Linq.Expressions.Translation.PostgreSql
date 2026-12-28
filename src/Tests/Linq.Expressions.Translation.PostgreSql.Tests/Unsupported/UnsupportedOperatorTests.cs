@@ -946,17 +946,6 @@ public sealed record UnsupportedOperatorTests
     }
 
     [Fact]
-    public void RejectsMaximumOfGuid()
-    {
-        Expression query = Orders.Executed(q => q.Max(o => o.TrackingId));
-
-        NotSupportedException exception = Assert.Throws<NotSupportedException>(() =>
-            new PostgreSqlQuery(query).TextValue
-        );
-        Assert.Contains("Max", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void RejectsSelectAfterDistinctOverGroupElements()
     {
         Expression query = Orders

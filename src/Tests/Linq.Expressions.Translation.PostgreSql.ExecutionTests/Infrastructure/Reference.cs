@@ -6,7 +6,8 @@ namespace Linq.Expressions.Translation.PostgreSql.ExecutionTests.Infrastructure;
 
 // The in-memory side of the PostgreSQL markers, with PostgreSQL's semantics, which
 // InMemory puts in their place: Over and WithRecursive over sources that read no
-// lambda parameter become their rows, computed when they are read.
+// lambda parameter become their rows, computed when they are read, and the members
+// of PostgreSqlRegex the regular expressions of .NET (Reference.Regex.cs).
 public static partial class Reference
 {
     public static Expression? Rewrite(
@@ -15,6 +16,23 @@ public static partial class Reference
     )
     {
         Type? owner = call.Method.DeclaringType;
+        if (owner == typeof(PostgreSqlText))
+        {
+            return Expression.Call(
+                typeof(MemoryText).GetMethod(call.Method.Name)!,
+                call.Arguments.Select(visit)
+            );
+        }
+        if (owner == typeof(PostgreSqlTimeZone))
+        {
+            return Expression.Call(
+                typeof(MemoryTimeZone).GetMethod(
+                    call.Method.Name,
+                    [.. call.Arguments.Select(argument => argument.Type)]
+                )!,
+                call.Arguments.Select(visit)
+            );
+        }
         if (
             owner == typeof(PostgreSqlWindows)
             && call.Method.Name == nameof(PostgreSqlWindows.Over)
@@ -30,7 +48,8 @@ public static partial class Reference
                     .MakeGenericMethod(types)
                     .Invoke(null, [call, visit])!;
         }
-        return owner == typeof(PostgreSqlNumeric)
+        return owner == typeof(PostgreSqlRegex) ? Matched(call, visit)
+            : owner == typeof(PostgreSqlNumeric)
                 ? Expression.Call(
                     typeof(NumericReference),
                     call.Method.Name,

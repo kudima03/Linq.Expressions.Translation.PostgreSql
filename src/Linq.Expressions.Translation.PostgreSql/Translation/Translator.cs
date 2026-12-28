@@ -308,7 +308,9 @@ internal sealed partial class Translator
     private SelectQuery Select(SqlQuery source, LambdaExpression selector)
     {
         SelectQuery query = Readable(
-            Open(source, Barrier.Distinct | Barrier.Projection),
+            IsListed(source)
+                ? Wrap(source)
+                : Open(source, Barrier.Distinct | Barrier.Projection | Naming(selector)),
             selector
         );
         SelectQuery? window = _window;
@@ -327,7 +329,7 @@ internal sealed partial class Translator
     )
     {
         SelectQuery query = Readable(
-            Open(source, Barrier.Paging | Barrier.Distinct),
+            Open(source, Barrier.Paging | Barrier.Distinct | Naming(selector)),
             selector
         );
         return Ordered(query, Bind(selector, query.Shape), descending, then, order);
