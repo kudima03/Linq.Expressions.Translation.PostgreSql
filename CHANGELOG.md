@@ -5,6 +5,12 @@ All notable changes to `Linq.Expressions.Translation.PostgreSql` are documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `PostgreSqlTimeZone` marks `AT TIME ZONE` of a zone that a value names, a constant, a captured value or a column: `LocalTime(instant, zone)` is the local time of an instant (`instant AT TIME ZONE zone`), `Instant(local, zone)` the instant of a local time as PostgreSQL reads it (`local AT TIME ZONE zone`: the second of a repeated time, and a skipped one by the offset from before the change), and `FirstInstant(local, zone)` the first instant at which the clocks of the zone show the local time or a later one. The zone is a name of the IANA database; an abbreviation (`MSK`), an offset or a POSIX rule (`UTC+3`, which PostgreSQL puts west of UTC) fails the statement as an unknown name does, and so does a result outside the years 0001 to 9999. A null time or zone is `NULL`.
+
 ## [0.1.0-preview.0.11.4] - 2026-12-21
 
 ### Fixed
