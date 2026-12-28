@@ -228,4 +228,164 @@ public sealed class NumericOperandSemanticsTests(Database database)
             Orders.Select(o => PostgreSqlNumeric.Divide(o.Quantity, 3m)).Distinct()
         );
     }
+
+    // The values of a group by a position computed of its other aggregates or of its
+    // key, which the subquery reads as it does those.
+    [Fact]
+    public void ReadsTheValuesOfAGroupByPosition()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.CustomerId)
+                .Select(g => new
+                {
+                    g.Key,
+                    Median = PostgreSqlNumeric.Divide(
+                        g.Select(o => o.Total)
+                            .Order()
+                            .ElementAtOrDefault((g.Count() - 1) / 2)
+                            + g.Select(o => o.Total)
+                                .Order()
+                                .ElementAtOrDefault(g.Count() / 2),
+                        2m
+                    ),
+                    Next = PostgreSqlNumeric.Divide(
+                        g.OrderBy(o => o.Id)
+                            .Select(o => o.Total)
+                            .ElementAtOrDefault(g.Count(o => o.IsPaid)),
+                        3m
+                    ),
+                })
+        );
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.Quantity % 3)
+                .Select(g =>
+                    PostgreSqlNumeric.Divide(
+                        g.Select(o => o.Total).Order().ElementAtOrDefault(g.Key),
+                        3m
+                    )
+                )
+        );
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.Quantity % 3)
+                .Select(g =>
+                    g.Select(o => o.Total)
+                        .Order()
+                        .ElementAtOrDefault((int)PostgreSqlNumeric.Round(g.Key + 1m))
+                )
+        );
+    }
+
+    [Fact]
+    public void ReadsTheValuesOfAGroupCounted()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.CustomerId)
+                .Select(g => new
+                {
+                    g.Key,
+                    Share = PostgreSqlNumeric.Divide(
+                        g.Select(o => o.Quantity)
+                            .GroupBy(v => v)
+                            .OrderByDescending(v => v.Count())
+                            .Select(v => v.Count())
+                            .FirstOrDefault(),
+                        g.Count()
+                    ),
+                    Computed = PostgreSqlNumeric.Divide(
+                        g.Select(o => o.Quantity)
+                            .GroupBy(v => v % 2)
+                            .OrderByDescending(v => v.Key + v.Count())
+                            .Select(v => v.Key + v.Count())
+                            .FirstOrDefault(),
+                        7m
+                    ),
+                    Inner = g.Select(o => o.Quantity)
+                        .GroupBy(v => v % 2)
+                        .OrderByDescending(v =>
+                            PostgreSqlNumeric.Divide(v.Key + v.Count(), 7m)
+                        )
+                        .Select(v => PostgreSqlNumeric.Divide(v.Key + v.Count(), 7m))
+                        .FirstOrDefault(),
+                })
+        );
+    }
+
+    [Fact]
+    public void ReadsTheValuesOfAProjectedFrame()
+    {
+        database.AssertSameRows(
+            Trees
+                .Over(
+                    Orders,
+                    o => o.CustomerId,
+                    rows => rows.OrderBy(o => o.Id),
+                    null,
+                    (o, w) =>
+                        new
+                        {
+                            o.Id,
+                            Second = w
+                                .Rows.Select(row => row.Total)
+                                .Order()
+                                .ElementAtOrDefault(1),
+                            Values = w.Rows.Select(row => row.Quantity).ToArray(),
+                        }
+                )
+                .Select(o => new
+                {
+                    o.Id,
+                    Second = PostgreSqlNumeric.Divide(o.Second, 3m),
+                    Share = PostgreSqlNumeric.Divide(
+                        o.Values.GroupBy(v => v)
+                            .OrderByDescending(v => v.Count())
+                            .Select(v => v.Count())
+                            .FirstOrDefault(),
+                        o.Values.Length
+                    ),
+                })
+        );
+    }
+
+    [Fact]
+    public void RoundsToComputedDigits()
+    {
+        database.AssertSameRows(
+            Orders.Select(o => new
+            {
+                o.Id,
+                Rounded = Math.Round(PostgreSqlNumeric.Divide(o.Total, 7m), o.Id % 5),
+                Read = PostgreSqlNumeric.Divide(
+                    Math.Round(o.Total * 0.125m, o.Id % 5),
+                    7m
+                ),
+            })
+        );
+    }
+
+    [Fact]
+    public void ReadsAProjectedWindowBesideAFirstInstant()
+    {
+        database.AssertSameRows(
+            Trees
+                .Over(
+                    Orders,
+                    null,
+                    rows => rows.OrderBy(o => o.Id),
+                    null,
+                    (o, w) => new { o.CreatedAt, Number = w.RowNumber() }
+                )
+                .Select(o => new
+                {
+                    Third = PostgreSqlNumeric.Divide(o.Number, 3m),
+                    First = PostgreSqlTimeZone.FirstInstant(
+                        o.CreatedAt,
+                        o.Number > 2 ? "Europe/Berlin" : "UTC"
+                    ),
+                })
+        );
+    }
 }

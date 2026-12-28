@@ -310,6 +310,36 @@ public sealed record NumericTests
         );
     }
 
+    // The position of an element is computed for the group, not for its elements.
+    [Fact]
+    public void ReadsAnElementByAComputedKeyAndACount()
+    {
+        Expression query = Orders
+            .GroupBy(o => o.Quantity % 3)
+            .Select(g =>
+                PostgreSqlNumeric.Round(
+                    g.Select(o => o.Total).Order().ElementAtOrDefault(g.Count() - g.Key)
+                )
+            )
+            .Expression;
+
+        Assert.Equal(
+            Sql.Valid(
+                $"""
+                SELECT (
+                    SELECT {Fitted("Round", "v.x")}
+                    FROM (
+                        SELECT COALESCE((ARRAY_AGG(t0."Total" ORDER BY t0."Total"))[(CAST(COUNT(t0."Quantity" IS NULL) AS integer) - MIN(t0."Quantity" % 3)) + 1], 0) AS x OFFSET 0
+                    ) AS v
+                )
+                FROM "Order" AS t0
+                GROUP BY t0."Quantity" % 3
+                """
+            ),
+            new PostgreSqlQuery(query).TextValue
+        );
+    }
+
     [Fact]
     public void ReadsAComputedKeyWithoutAMinimumAsTheFirst()
     {

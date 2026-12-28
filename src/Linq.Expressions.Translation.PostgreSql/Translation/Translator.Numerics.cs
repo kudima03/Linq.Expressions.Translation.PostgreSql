@@ -90,9 +90,20 @@ internal sealed partial class Translator
 
     private T Elementwise<T>(Func<T> grouped)
     {
+        return Computed(grouped, true);
+    }
+
+    // The position of an element is computed once for the group, not for its elements.
+    private T Groupwise<T>(Func<T> position)
+    {
+        return Computed(position, false);
+    }
+
+    private T Computed<T>(Func<T> computed, bool elementwise)
+    {
         bool elements = _elements;
-        _elements = true;
-        T result = grouped();
+        _elements = elementwise;
+        T result = computed();
         _elements = elements;
         return result;
     }
