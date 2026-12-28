@@ -1,4 +1,5 @@
 using System.Reflection;
+using Linq.Expressions.Translation.PostgreSql.Mapping;
 using Linq.Expressions.Translation.PostgreSql.Syntax;
 
 namespace Linq.Expressions.Translation.PostgreSql.Translation;
@@ -65,14 +66,14 @@ internal sealed partial class Translator
                 new SqlFunction("LENGTH", [owner], type),
             { Name: nameof(DateTime.Date) } => new SqlFunction(
                 "DATE_TRUNC",
-                [Text("day"), local],
+                [Text("day"), Clock(local)],
                 type
             ),
             { Name: nameof(DateTime.TimeOfDay) } => new SqlBinary(
                 "-",
                 SqlBinaryKind.Arithmetic,
-                local,
-                new SqlFunction("DATE_TRUNC", [Text("day"), local], local.Type),
+                Clock(local),
+                new SqlFunction("DATE_TRUNC", [Text("day"), Clock(local)], local.Type),
                 type,
                 owner.Nullable
             ),
@@ -128,6 +129,16 @@ internal sealed partial class Translator
                     typeof(DateTime),
                     moment.Nullable
                 )
+            : moment;
+    }
+
+    // The date of an instant is a midnight of no zone, and its time of day what the
+    // clocks show, not the time elapsed since a midnight before they change: both are
+    // those of the timestamp the session time zone shows it as.
+    private static SqlExpression Clock(SqlExpression moment)
+    {
+        return ScalarTypes.Underlying(moment.Type) == typeof(DateTimeOffset)
+            ? new SqlCast(moment, "timestamp", typeof(DateTime))
             : moment;
     }
 

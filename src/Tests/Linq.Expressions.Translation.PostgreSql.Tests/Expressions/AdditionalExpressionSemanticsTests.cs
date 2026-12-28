@@ -267,7 +267,7 @@ public sealed record AdditionalExpressionSemanticsTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT DATE_TRUNC('day', t0."PaidAt")
+                SELECT DATE_TRUNC('day', CAST(t0."PaidAt" AS timestamp))
                 FROM "Order" AS t0
                 """
             ),

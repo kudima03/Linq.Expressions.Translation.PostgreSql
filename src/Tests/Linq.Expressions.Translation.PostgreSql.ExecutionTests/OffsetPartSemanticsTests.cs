@@ -85,4 +85,51 @@ public sealed class OffsetPartSemanticsTests(Database database)
                 .Select(moment => new { moment.Day, moment.Hour })
         );
     }
+
+    // An instant of no known offset is read in the time zone of the session: its date
+    // is a midnight without a zone, and its time of day the one its clocks show, also
+    // on the day they change (2024-03-10 in America/New_York).
+    // Observed: DATE_TRUNC('day', timestamptz) is an instant, read as 05:00 UTC, and
+    // 08:15:30 less it is 07:15:30.
+    [Fact]
+    public void TakesTheDateAndTheTimeOfDayOfAnInstantInTheZoneOfTheSession()
+    {
+        database.AssertSameRows(
+            Orders
+                .OrderBy(o => o.Id)
+                .Select(o => (DateTimeOffset)o.CreatedAt)
+                .Take(100)
+                .Select(moment => new
+                {
+                    moment.Date,
+                    moment.TimeOfDay,
+                    moment.Hour,
+                    Midnight = moment.Date == new DateTime(2024, 3, 10),
+                })
+        );
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => (DateTimeOffset)o.CreatedAt)
+                .Select(g => new { g.Key.Date, g.Key.TimeOfDay })
+        );
+    }
+
+    // The offset a column was written with is lost, so its rows are not those of LINQ to
+    // Objects: 2024-06-30 22:30 UTC is 18:30 in America/New_York.
+    [Fact]
+    public void TakesTheDateOfAColumnInTheZoneOfTheSession()
+    {
+        IQueryable<DateTime> query = Orders
+            .Where(o => o.Id == 7)
+            .Select(o => o.PaidAt!.Value.Date);
+
+        object? date = Assert.Single(
+            Assert.Single(
+                database.Query(new PostgreSqlQuery(query.Expression).TextValue).Rows
+            )
+        );
+        DateTime midnight = Assert.IsType<DateTime>(date);
+        Assert.Equal(new DateTime(2024, 6, 30), midnight);
+        Assert.Equal(DateTimeKind.Unspecified, midnight.Kind);
+    }
 }
