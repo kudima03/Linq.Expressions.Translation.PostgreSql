@@ -47,6 +47,14 @@ public sealed record ArrayExtremeAndNormalizeTests
             },
             { o => new[] { o.PaidAt, null }.Min(), "LEAST(t0.\"PaidAt\", NULL)" },
             {
+                o => new[] { o.TrackingId, Guid.Empty }.Max(),
+                "GREATEST(t0.\"TrackingId\", UUID '00000000-0000-0000-0000-000000000000')"
+            },
+            {
+                o => new[] { (Guid?)o.TrackingId, null }.Min(),
+                "LEAST(t0.\"TrackingId\", NULL)"
+            },
+            {
                 o => new[] { o.Status, OrderStatus.Paid }.Max(),
                 "GREATEST(t0.\"Status\", 1)"
             },
@@ -138,7 +146,6 @@ public sealed record ArrayExtremeAndNormalizeTests
                 o => new[] { o.Number, "a" }.Max(StringComparer.InvariantCulture),
                 "String"
             },
-            { o => new[] { o.TrackingId, Guid.Empty }.Max(), "Guid" },
             { o => new[] { o.Number[0], 'a' }.Max(), "Char" },
             { o => new[] { o.Id, o.Quantity }.Max(x => x * 2), "Max" },
         };

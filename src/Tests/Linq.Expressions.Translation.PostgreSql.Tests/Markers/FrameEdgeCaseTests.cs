@@ -575,7 +575,6 @@ public sealed record FrameEdgeCaseTests
         Expression<Func<Order, PostgreSqlWindow<Order>, object?>>
     > Refused =>
         [
-            (o, w) => w.Rows.Min(x => x.TrackingId),
             (o, w) => w.Rows.Select(x => x.Number).Max(StringComparer.Ordinal),
             (o, w) => w.Rows.First().Id,
             (o, w) => w.Rows.Take(2).Count(),
