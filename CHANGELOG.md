@@ -5,6 +5,12 @@ All notable changes to `Linq.Expressions.Translation.PostgreSql` are documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `PostgreSqlNumeric`: markers for functions of `numeric` that yield the exact value rounded once, half away from zero, to 28 significant digits, all of which a `decimal` holds: `Round`, `Divide`, `Sqrt` (of a value and of an exact quotient), `Exp`, `Ln`, `Log10`, `Log`, `Power`, `Sin`, `Cos`, `Tan`, `Asin`, `Acos`, `Atan` and `Atan2`. Nothing is computed in double precision; the statement fails rather than return a value whose last digit it cannot decide, one of more than 28 digits before its point, or one of an argument the function is not defined for. An operand is computed exactly and written once in the statement. PostgreSQL 13 or later.
+
 ## [0.1.0-preview.0.11.4] - 2026-12-21
 
 ### Fixed
