@@ -12,7 +12,8 @@ internal sealed class GroupingShape(
     SqlExpression? filter,
     bool distinct,
     IReadOnlyList<Ordering>? order = null,
-    IReadOnlyList<Ordering>? source = null
+    IReadOnlyList<Ordering>? source = null,
+    GroupedRows? rows = null
 ) : Shape
 {
     public Shape Key { get; } = key;
@@ -26,6 +27,8 @@ internal sealed class GroupingShape(
     public IReadOnlyList<Ordering>? Order { get; } = order;
 
     public IReadOnlyList<Ordering> Source { get; } = source ?? [];
+
+    public GroupedRows? Rows { get; } = rows;
 
     // The keys the elements come in: those they are sorted by, then the source's.
     public IReadOnlyList<Ordering> Sequence => [.. Order ?? [], .. Source];

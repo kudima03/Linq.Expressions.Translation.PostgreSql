@@ -19,9 +19,10 @@ internal sealed class SqlBinary(
     public override bool Nullable =>
         nullable && (Kind != SqlBinaryKind.Comparison || IsLifted);
 
-    // A remainder has the places of its operands; a sum, a difference and a
-    // product of them are fitted themselves.
-    public override bool IsFitted => Left.IsFitted || Right.IsFitted;
+    // A product has the places of both operands, a sum, a difference and a remainder
+    // those of either.
+    public override SqlPlaces Places =>
+        Symbol == "*" ? Left.Places.Times(Right.Places) : Left.Places.Or(Right.Places);
 
     private bool IsLifted => System.Nullable.GetUnderlyingType(Type) is not null;
 

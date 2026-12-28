@@ -12,7 +12,8 @@ internal sealed class SqlScalarSubquery(SelectQuery query, Type type)
     public override SqlKind TimeKind =>
         Query.Kinds() is [SqlKind kind] ? kind : SqlKind.Unspecified;
 
-    public override bool IsFitted => Query.Fitted() is [true];
+    public override SqlPlaces Places =>
+        Query.Places() is [SqlPlaces places] ? places : SqlPlaces.Column;
 
     public override void Render(SqlWriter writer, SqlMode mode)
     {

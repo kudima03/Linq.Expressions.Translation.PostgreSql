@@ -25,9 +25,10 @@ internal sealed partial class Translator
                 ? ElementAt(
                     new SqlOccurrences(value, order, group.Filter, false, typeof(Array)),
                     value,
-                    call
+                    call,
+                    group
                 )
-            : ElementAt(Collected(value, order, group.Filter), value, call);
+            : ElementAt(Collected(value, order, group.Filter), value, call, group);
     }
 
     private static NotSupportedException Unordered(MethodCallExpression call)
@@ -79,7 +80,8 @@ internal sealed partial class Translator
     private SqlExpression ElementAt(
         SqlExpression array,
         SqlExpression value,
-        MethodCallExpression call
+        MethodCallExpression call,
+        GroupingShape? group = null
     )
     {
         if (call.Method.Name == nameof(Enumerable.ElementAt))
@@ -92,7 +94,9 @@ internal sealed partial class Translator
         {
             throw Unsupported.Method(call.Method);
         }
-        SqlExpression position = Groupwise(() => Sql(call.Arguments[1]));
+        SqlExpression position = group is null
+            ? Sql(call.Arguments[1])
+            : Groupwise(group, () => Sql(call.Arguments[1]));
         return Substituted(
             new SqlElement(
                 array,
@@ -180,9 +184,9 @@ internal sealed partial class Translator
 
     // The rows of a frame as an array, empty over no row, where ARRAY_AGG is NULL. An
     // array has no kind of its own for the DateTime values in it.
-    private static SqlExpression Listed(FrameShape frame, Type type)
+    private SqlExpression Listed(FrameShape frame, Type type)
     {
-        SqlExpression value = Whole(Argument(Scalar(frame.Element)));
+        SqlExpression value = Legible(Whole(Argument(Scalar(frame.Element))));
         if (frame.Order is not null || value.TimeKind != SqlKind.Unspecified)
         {
             throw new NotSupportedException(
@@ -208,8 +212,9 @@ internal sealed partial class Translator
             : array;
     }
 
-    // The values of a group as rows. An aggregate that reads no column of its rows
-    // would be one of the rows of UNNEST, where PostgreSQL allows none.
+    // The values of a group as rows. An aggregate that reads no column of the group
+    // would be one of the rows of UNNEST, where PostgreSQL allows none, or of a query
+    // around that of the group.
     private static ElementsShape Elements(
         GroupingShape group,
         Shape element,
@@ -218,9 +223,13 @@ internal sealed partial class Translator
     {
         SqlExpression value = Whole(Selected(element, call));
         SqlOrderedAggregate array = Collected(value, group.Sequence, group.Filter);
-        return group.Distinct || !array.Any(part => part is SqlColumn)
+        if (group.Rows?.Own(array) == false)
+        {
+            array = Collected(value, group.Sequence, Held(group).Filter);
+        }
+        return group.Distinct
             ? throw new NotSupportedException(
-                $"'{call.Method.Name}' of the distinct values of a group, or of a value that reads no column, is not supported."
+                $"'{call.Method.Name}' of the distinct values of a group is not supported."
             )
             : new ElementsShape(
                 array,
@@ -230,7 +239,7 @@ internal sealed partial class Translator
                     value.Type,
                     value.Nullable,
                     value.TimeKind,
-                    value.IsFitted
+                    value.Places
                 ),
                 group.Sequence.Count > 0
             );
@@ -246,7 +255,7 @@ internal sealed partial class Translator
                 UnnestSource.Value,
                 element,
                 !element.IsValueType || Nullable.GetUnderlyingType(element) is not null,
-                fitted: array.IsFitted
+                places: array.Places
             ),
             true
         );

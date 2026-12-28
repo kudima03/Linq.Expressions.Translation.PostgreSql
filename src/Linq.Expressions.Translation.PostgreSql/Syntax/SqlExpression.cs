@@ -11,10 +11,8 @@ internal abstract class SqlExpression(Type type)
 
     public virtual bool IsWindow => false;
 
-    // Whether a decimal may have every place a System.Decimal holds: it was fitted
-    // to them (SqlFitted), or is read through from a value that was. A sum, a
-    // difference or a product of it may have more, and is fitted again.
-    public virtual bool IsFitted => false;
+    // The decimal places of a decimal.
+    public virtual SqlPlaces Places => SqlPlaces.Column;
 
     // Whether the value is written as a literal of another type than its own or of
     // none (a NULL), which PostgreSQL takes from a value beside it (SqlConstant), or

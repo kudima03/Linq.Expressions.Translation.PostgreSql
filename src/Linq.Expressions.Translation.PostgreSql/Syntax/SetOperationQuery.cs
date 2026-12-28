@@ -38,10 +38,13 @@ internal sealed class SetOperationQuery(
         ];
     }
 
-    // A column is fitted when it is on either side.
-    public override IReadOnlyList<bool> Fitted()
+    // A column has the places of either side.
+    public override IReadOnlyList<SqlPlaces> Places()
     {
-        return [.. Left.Fitted().Zip(Right.Fitted(), (first, second) => first || second)];
+        return
+        [
+            .. Left.Places().Zip(Right.Places(), (first, second) => first.Or(second)),
+        ];
     }
 
     public override void Render(SqlWriter writer)

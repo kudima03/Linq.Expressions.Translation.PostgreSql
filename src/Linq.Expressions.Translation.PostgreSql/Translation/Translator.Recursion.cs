@@ -28,14 +28,16 @@ internal sealed partial class Translator
         LambdaExpression step = Lambda(call, 1);
         string name = NextAlias();
         bool[] nullability = [.. seed.Nullability()];
+        SqlPlaces[] places = [.. seed.Places().Select(Leveled)];
         int aliases = _aliases;
         SelectQuery next;
         Level level;
-        // A column the step may yield NULL in is nullable in the level it reads too.
+        // A column the step may yield NULL in is nullable in the level it reads too, and
+        // one it yields a fitted decimal in is fitted there.
         while (true)
         {
             _aliases = aliases;
-            level = new Level(name, seed.Shape, nullability);
+            level = new Level(name, seed.Shape, nullability, places);
             // A step nested in another may declare its parameter, which it hides
             // until it ends.
             Level? hidden = _levels.GetValueOrDefault(step.Parameters[0]);
@@ -56,11 +58,19 @@ internal sealed partial class Translator
                     (first, second) => first || second
                 ),
             ];
-            if (stepped.SequenceEqual(nullability))
+            SqlPlaces[] fitted =
+            [
+                .. places.Zip(
+                    next.Places(),
+                    (first, second) => second.Fitted ? SqlPlaces.Full : first
+                ),
+            ];
+            if (stepped.SequenceEqual(nullability) && fitted.SequenceEqual(places))
             {
                 break;
             }
             nullability = stepped;
+            places = fitted;
         }
         if (limit is long depth)
         {
@@ -73,6 +83,14 @@ internal sealed partial class Translator
             next.Hidden.Add(new ProjectionColumn(Depth, Deepened(level, depth)));
         }
         string alias = NextAlias();
+        SqlPlaces[] read =
+        [
+            .. seed.Places()
+                .Zip(
+                    places.Zip(next.Places(), Accumulated),
+                    (first, rest) => first.Or(rest)
+                ),
+        ];
         int index = 0;
         return new SelectQuery(
             new RecursiveSource(
@@ -89,12 +107,25 @@ internal sealed partial class Translator
                         alias,
                         column!,
                         value.Type,
-                        nullability[index++],
-                        value.TimeKind
+                        nullability[index],
+                        value.TimeKind,
+                        read[index++]
                     ),
                 null
             )
         );
+    }
+
+    // The places of the values the step reads of the level before.
+    private static SqlPlaces Leveled(SqlPlaces seed)
+    {
+        return seed.Fitted ? SqlPlaces.Full : SqlPlaces.Column;
+    }
+
+    // A step that adds places to a value of the level before adds them on every level.
+    private static SqlPlaces Accumulated(SqlPlaces level, SqlPlaces step)
+    {
+        return step.Count > level.Count ? SqlPlaces.Unbounded : step;
     }
 
     private static long MaxDepth(Expression argument)
@@ -182,8 +213,9 @@ internal sealed partial class Translator
                         alias,
                         column!,
                         value.Type,
-                        level.Nullability[index++],
-                        value.TimeKind
+                        level.Nullability[index],
+                        value.TimeKind,
+                        level.Places[index++]
                     ),
                 null
             )
@@ -263,13 +295,20 @@ internal sealed partial class Translator
         );
     }
 
-    private sealed class Level(string name, Shape shape, IReadOnlyList<bool> nullability)
+    private sealed class Level(
+        string name,
+        Shape shape,
+        IReadOnlyList<bool> nullability,
+        IReadOnlyList<SqlPlaces> places
+    )
     {
         public string Name { get; } = name;
 
         public Shape Shape { get; } = shape;
 
         public IReadOnlyList<bool> Nullability { get; } = nullability;
+
+        public IReadOnlyList<SqlPlaces> Places { get; } = places;
 
         public List<LevelSource> Sources { get; } = [];
     }

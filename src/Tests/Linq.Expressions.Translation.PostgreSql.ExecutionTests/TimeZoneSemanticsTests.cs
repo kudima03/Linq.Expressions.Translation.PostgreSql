@@ -69,6 +69,38 @@ public sealed class TimeZoneSemanticsTests(Database database)
     private static IQueryable<(DateTime At, string Zone)> Times { get; } =
         Changes().ToArray().AsQueryable();
 
+    // The first instant of a computed key, read for each element of its group.
+    // Observed: ERROR: aggregate function calls cannot be nested.
+    [Fact]
+    public void ReadsTheFirstInstantOfAGroupKeyForItsElements()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.CreatedAt.Date)
+                .Select(g => new
+                {
+                    g.Key,
+                    Start = g.Max(o =>
+                        PostgreSqlTimeZone.FirstInstant(g.Key, "Europe/Paris")
+                    ),
+                    Paid = g.Count(o =>
+                        PostgreSqlTimeZone.FirstInstant(g.Key, "Europe/Paris") < o.PaidAt
+                    ),
+                    Later = g.Where(o =>
+                            PostgreSqlTimeZone.FirstInstant(g.Key, "Europe/Paris")
+                            < o.PaidAt
+                        )
+                        .Sum(o => o.Quantity),
+                    First = g.OrderBy(o =>
+                            PostgreSqlTimeZone.FirstInstant(g.Key, "Europe/Paris")
+                        )
+                        .ThenBy(o => o.Id)
+                        .Select(o => o.Id)
+                        .First(),
+                })
+        );
+    }
+
     [Fact]
     public void ReadsTheClocksAroundTheirChanges()
     {

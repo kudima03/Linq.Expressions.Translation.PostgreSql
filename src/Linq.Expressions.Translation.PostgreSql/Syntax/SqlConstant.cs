@@ -18,6 +18,9 @@ internal sealed class SqlConstant(object? value, Type type) : SqlExpression(type
     public override SqlKind TimeKind =>
         Value is DateTime { Kind: DateTimeKind.Utc } ? SqlKind.Utc : SqlKind.Unspecified;
 
+    public override SqlPlaces Places =>
+        Value is decimal number ? new SqlPlaces(number.Scale) : SqlPlaces.Whole;
+
     public override TimeSpan? Offset =>
         Value is DateTimeOffset moment ? moment.Offset : null;
 

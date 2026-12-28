@@ -23,6 +23,8 @@ internal sealed class SqlOccurrences(
 
     public override bool Nullable => last;
 
+    public override SqlPlaces Places => value.Places;
+
     public override void Render(SqlWriter writer, SqlMode mode)
     {
         _ = writer

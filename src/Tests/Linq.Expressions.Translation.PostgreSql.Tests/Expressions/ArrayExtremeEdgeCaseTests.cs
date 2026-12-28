@@ -22,7 +22,7 @@ public sealed record ArrayExtremeEdgeCaseTests
             },
             {
                 o => new DateTimeOffset?[] { o.PaidAt, o.CreatedAt }.Max(),
-                "GREATEST(t0.\"PaidAt\", t0.\"CreatedAt\")"
+                "GREATEST(t0.\"PaidAt\", CAST(t0.\"CreatedAt\" AS timestamptz))"
             },
             {
                 o => new[] { (short)o.Quantity, (short)1 }.Min(),

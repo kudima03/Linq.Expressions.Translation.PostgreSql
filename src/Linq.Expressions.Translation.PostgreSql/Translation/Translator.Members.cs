@@ -1,4 +1,5 @@
 using System.Reflection;
+using Linq.Expressions.Translation.PostgreSql.Mapping;
 using Linq.Expressions.Translation.PostgreSql.Syntax;
 
 namespace Linq.Expressions.Translation.PostgreSql.Translation;
@@ -49,7 +50,7 @@ internal sealed partial class Translator
         [nameof(DateTime.Microsecond)] = "MICROSECONDS",
     };
 
-    private static SqlExpression ScalarMember(SqlExpression owner, MemberInfo member)
+    private SqlExpression ScalarMember(SqlExpression owner, MemberInfo member)
     {
         Type type = ((PropertyInfo)member).PropertyType;
         SqlExpression local = Local(owner);
@@ -65,14 +66,14 @@ internal sealed partial class Translator
                 new SqlFunction("LENGTH", [owner], type),
             { Name: nameof(DateTime.Date) } => new SqlFunction(
                 "DATE_TRUNC",
-                [Text("day"), local],
+                [Text("day"), Clock(local)],
                 type
             ),
             { Name: nameof(DateTime.TimeOfDay) } => new SqlBinary(
                 "-",
                 SqlBinaryKind.Arithmetic,
-                local,
-                new SqlFunction("DATE_TRUNC", [Text("day"), local], local.Type),
+                Clock(local),
+                new SqlFunction("DATE_TRUNC", [Text("day"), Clock(local)], local.Type),
                 type,
                 owner.Nullable
             ),
@@ -112,21 +113,32 @@ internal sealed partial class Translator
     // The parts of a DateTimeOffset are those of the time at its offset. A
     // timestamptz keeps none and is read in the time zone of the session: an instant
     // whose offset is known, a constant or one computed from it, is read as the
-    // timestamp at that offset.
-    private static SqlExpression Local(SqlExpression moment)
+    // timestamp at that offset. One a local time was converted to is read as that time.
+    private SqlExpression Local(SqlExpression moment)
     {
-        return moment.Offset is TimeSpan offset
-            ? new SqlBinary(
-                "AT TIME ZONE",
-                SqlBinaryKind.Arithmetic,
-                moment,
-                new SqlFragment(
-                    $"INTERVAL '{(offset < TimeSpan.Zero ? "-" : "+")}{offset:hh\\:mm}'",
-                    typeof(TimeSpan)
-                ),
-                typeof(DateTime),
-                moment.Nullable
-            )
+        return LocalTime(moment) is SqlExpression local ? local
+            : moment.Offset is TimeSpan offset
+                ? new SqlBinary(
+                    "AT TIME ZONE",
+                    SqlBinaryKind.Arithmetic,
+                    moment,
+                    new SqlFragment(
+                        $"INTERVAL '{(offset < TimeSpan.Zero ? "-" : "+")}{offset:hh\\:mm}'",
+                        typeof(TimeSpan)
+                    ),
+                    typeof(DateTime),
+                    moment.Nullable
+                )
+            : moment;
+    }
+
+    // The date of an instant is a midnight of no zone, and its time of day what the
+    // clocks show, not the time elapsed since a midnight before they change: both are
+    // those of the timestamp the session time zone shows it as.
+    private static SqlExpression Clock(SqlExpression moment)
+    {
+        return ScalarTypes.Underlying(moment.Type) == typeof(DateTimeOffset)
+            ? new SqlCast(moment, "timestamp", typeof(DateTime))
             : moment;
     }
 

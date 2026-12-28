@@ -150,7 +150,7 @@ internal sealed partial class Translator
         }
         Shape source = Shape(call.Arguments[0]);
         return source is GroupingShape grouping
-                ? Plain(() => Elementwise(() => Grouped(grouping, call)))
+                ? Plain(() => Elementwise(grouping, () => Grouped(grouping, call)))
             : source is FrameShape frame ? Plain(() => Framed(frame, call))
             : source is GroupJoinShape group
                 ? Terminals.Contains(call.Method.Name)
@@ -1098,7 +1098,7 @@ internal sealed partial class Translator
             : Membership(Sql(source), value);
     }
 
-    private static SqlExpression Membership(SqlExpression source, SqlExpression value)
+    private SqlExpression Membership(SqlExpression source, SqlExpression value)
     {
         if (source is not SqlConstant { Value: IEnumerable values })
         {
@@ -1133,7 +1133,7 @@ internal sealed partial class Translator
         SqlExpression membership =
             present.Count == 0
                 ? new SqlConstant(false, typeof(bool))
-                : new SqlIn(value, present, false);
+                : new SqlIn(LocalTime(value) ?? value, present, false);
         return values.Cast<object?>().Contains(null)
             ? Logical("OR", membership, new SqlIsNull(value, false))
             : membership;

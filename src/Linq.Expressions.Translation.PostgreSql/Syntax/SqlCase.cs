@@ -16,8 +16,8 @@ internal sealed class SqlCase(
     public override bool Nullable =>
         Otherwise.Nullable || Whens.Any(branch => branch.Result.Nullable);
 
-    public override bool IsFitted =>
-        Otherwise.IsFitted || Whens.Any(branch => branch.Result.IsFitted);
+    public override SqlPlaces Places =>
+        SqlPlaces.Of([.. Whens.Select(branch => branch.Result), Otherwise]);
 
     public override SqlKind TimeKind =>
         KindOf([.. Whens.Select(branch => branch.Result), Otherwise]);

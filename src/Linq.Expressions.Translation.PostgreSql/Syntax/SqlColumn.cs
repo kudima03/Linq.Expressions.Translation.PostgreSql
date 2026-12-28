@@ -6,7 +6,7 @@ internal sealed class SqlColumn(
     Type type,
     bool nullable,
     SqlKind kind = SqlKind.Unspecified,
-    bool fitted = false,
+    SqlPlaces? places = null,
     TimeSpan? offset = null
 ) : SqlExpression(type)
 {
@@ -14,7 +14,7 @@ internal sealed class SqlColumn(
 
     public override SqlKind TimeKind => kind;
 
-    public override bool IsFitted => fitted;
+    public override SqlPlaces Places => places ?? SqlPlaces.Column;
 
     public override TimeSpan? Offset => offset;
 
@@ -24,11 +24,12 @@ internal sealed class SqlColumn(
 
     public SqlColumn AsNullable()
     {
-        return new SqlColumn(Alias, Name, Type, true, kind, fitted, offset);
+        return new SqlColumn(Alias, Name, Type, true, kind, places, offset);
     }
 
     public override void Render(SqlWriter writer, SqlMode mode)
     {
+        writer.Read(Alias);
         _ = writer.Append(Alias + ".").Identifier(Name);
     }
 }

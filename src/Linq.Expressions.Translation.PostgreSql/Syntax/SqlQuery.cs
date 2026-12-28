@@ -23,10 +23,10 @@ internal abstract class SqlQuery(Shape shape)
         return [.. Shape.Columns().Select(column => column.Value.TimeKind)];
     }
 
-    // Whether each column of the result is a decimal fitted to a System.Decimal.
-    public virtual IReadOnlyList<bool> Fitted()
+    // The decimal places of each column of the result.
+    public virtual IReadOnlyList<SqlPlaces> Places()
     {
-        return [.. Shape.Columns().Select(column => column.Value.IsFitted)];
+        return [.. Shape.Columns().Select(column => column.Value.Places)];
     }
 
     public abstract void Render(SqlWriter writer);

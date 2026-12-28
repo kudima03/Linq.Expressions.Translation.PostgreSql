@@ -36,7 +36,7 @@ public sealed record ParseSemanticsTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CAST(REGEXP_REPLACE(t0."Number", '^(?!\s*[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?\s*$)', '?') AS numeric)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT CAST(REGEXP_REPLACE(t0."Number", '^(?!\s*[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?\s*$)', '?') AS numeric) AS q OFFSET 0) AS v)
                 FROM "Order" AS t0
                 """
             ),
@@ -599,7 +599,7 @@ public sealed record ParseSemanticsTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CAST(REGEXP_REPLACE(t0."Number", '^(?!\s*[+-]?[0-9]+\s*$)', '?') AS numeric)
+                SELECT (SELECT TRIM_SCALE(ROUND(v.q, 29 - LENGTH(CAST(TRUNC(ABS(v.q) / 0.79228162514264337593543950335) AS text)))) FROM (SELECT CAST(REGEXP_REPLACE(t0."Number", '^(?!\s*[+-]?[0-9]+\s*$)', '?') AS numeric) AS q OFFSET 0) AS v)
                 FROM "Order" AS t0
                 """
             ),

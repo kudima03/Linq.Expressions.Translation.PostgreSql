@@ -21,8 +21,12 @@ internal sealed class SqlWindowFunction(
     public bool IsRead => arguments.Count > 0 && name != "NTILE";
 
     // LAG, LEAD, FIRST_VALUE and LAST_VALUE yield their value or their default.
-    public override SqlKind TimeKind =>
-        KindOf(arguments.Where((argument, index) => index != 1));
+    public override SqlKind TimeKind => KindOf(Yielded);
+
+    public override SqlPlaces Places => SqlPlaces.Of(Yielded);
+
+    private IEnumerable<SqlExpression> Yielded =>
+        arguments.Where((argument, index) => index != 1);
 
     public override void Render(SqlWriter writer, SqlMode mode)
     {

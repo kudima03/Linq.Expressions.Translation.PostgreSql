@@ -99,7 +99,8 @@ internal sealed partial class Translator
             group.Filter,
             group.Distinct,
             keys,
-            group.Source
+            group.Source,
+            group.Rows
         );
     }
 
@@ -127,7 +128,8 @@ internal sealed partial class Translator
                 ? Conjoined(Scalar(Bind(Lambda(call, 1), element)), group.Filter)
                 : group.Filter;
         bool defaulted = name.EndsWith("OrDefault", StringComparison.Ordinal);
-        if (filter is not null && !defaulted)
+        bool filtered = filter is not null && filter != group.Rows?.Every;
+        if (filtered && !defaulted)
         {
             throw new NotSupportedException(
                 $"'{name}' of a filtered group is not supported: where no element is left, .NET throws; use {name}OrDefault."
@@ -144,7 +146,7 @@ internal sealed partial class Translator
                     [.. last ? order.Select(ordering => ordering.Inverted()) : order],
                     filter
                 );
-        return filter is null ? first : Substituted(first, call.Type);
+        return filtered ? Substituted(first, call.Type) : first;
     }
 
     // A predicate value => value != null leaves the values of a group that are never

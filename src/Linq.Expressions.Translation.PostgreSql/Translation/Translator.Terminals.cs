@@ -330,9 +330,21 @@ internal sealed partial class Translator
         return new SqlScalarSubquery(query, type);
     }
 
+    // The elements of groups are read in the SELECT that computes the groups: a value
+    // selected of them is one of its columns, which the aggregate reads from it.
     private SqlScalarSubquery Aggregated(SqlQuery source, MethodCallExpression call)
     {
-        SelectQuery query = Unordered(Open(source, Barrier.Aggregation, false));
+        bool grouped =
+            source is SelectQuery { Shape: GroupingShape }
+            && call.Arguments.Count > 1
+            && IsPredicate(call.Arguments[1]);
+        SelectQuery query = Unordered(
+            Open(
+                grouped ? Select(source, Lambda(call, 1)) : source,
+                Barrier.Aggregation,
+                false
+            )
+        );
         if (Extreme(call) != TextOrder.Collated)
         {
             (query, SqlExpression text) = Owning(query, Scalar(query.Shape), false);
@@ -341,7 +353,7 @@ internal sealed partial class Translator
         }
         (query, SqlExpression value) = Owning(
             query,
-            call.Arguments.Count > 1
+            call.Arguments.Count > 1 && !grouped
                 ? Scalar(Bind(Lambda(call, 1), query.Shape))
                 : Scalar(query.Shape),
             false
@@ -362,22 +374,8 @@ internal sealed partial class Translator
         bool ordered
     )
     {
-        HashSet<string> own =
-        [
-            .. query
-                .Joins.Select(join => join.Source)
-                .Prepend(query.From)
-                .OfType<SqlSource>()
-                .Select(source => source.Alias),
-        ];
-        bool foreign = false;
-        bool native = value.Any(part =>
-        {
-            string? alias = (part as SqlColumn)?.Alias;
-            foreign |= alias is not null && !own.Contains(alias);
-            return alias is not null && own.Contains(alias);
-        });
-        if (native || !foreign)
+        IReadOnlySet<string> read = SqlWriter.Aliases(value);
+        if (read.Count == 0 || read.Overlaps(query.Aliases))
         {
             return (query, value);
         }
@@ -468,7 +466,7 @@ internal sealed partial class Translator
             // The sum of decimals that have the places of one has more digits.
             return Integral.Contains(result)
                     ? new SqlCast(sum, ScalarTypes.Number(result), result)
-                : value.IsFitted && !_exact ? new SqlFitted(sum, false)
+                : value.Places.Fitted && !_exact ? new SqlFitted(sum, false)
                 : sum;
         }
         if (name != nameof(Queryable.Average))

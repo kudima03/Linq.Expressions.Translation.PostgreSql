@@ -257,14 +257,14 @@ internal sealed partial class Translator
                 ? Required(value, to)
                 : value;
         }
-        // Only a DateTime converts to a DateTimeOffset: a timestamp compares with a
-        // timestamptz through the session time zone, as the conversion uses the local one.
-        // A Utc one is the instant of its UTC time, as its offset is zero.
+        // Only a DateTime converts to a DateTimeOffset: one of no kind is a local time,
+        // which the session time zone makes an instant, as the conversion uses the local
+        // one. A Utc one is the instant of its UTC time, as its offset is zero.
         if (target == typeof(DateTimeOffset))
         {
             return value.TimeKind == SqlKind.Utc ? Instant(value, to)
                 : value.TimeKind == SqlKind.Mixed ? throw Unkinded()
-                : value;
+                : new SqlCast(value, "timestamptz", to);
         }
         // A conversion to a byte or an unsigned integer wraps in C#, which a cast to
         // the wider PostgreSQL type does not: only the conversion of a signed integer
@@ -388,6 +388,10 @@ internal sealed partial class Translator
         if (left.IsLoose && (right.IsLoose || shift))
         {
             left = Declared(left);
+        }
+        if (Comparisons.ContainsKey(binary.NodeType))
+        {
+            (left, right) = Compared(left, right);
         }
         SqlBinary operation = new(
             symbol,
@@ -557,13 +561,14 @@ internal sealed partial class Translator
 
     // A correlation key equal to NULL is false in both languages, but not equal to it
     // is true in C# and NULL in SQL.
-    private static SqlExpression Equated(
+    private SqlExpression Equated(
         SqlExpression one,
         SqlExpression other,
         bool negated,
         bool correlation
     )
     {
+        (one, other) = Compared(one, other);
         bool nullable = one.Nullable || other.Nullable;
         bool distinct =
             (one.Nullable && other.Nullable) || (nullable && (negated || !correlation));
