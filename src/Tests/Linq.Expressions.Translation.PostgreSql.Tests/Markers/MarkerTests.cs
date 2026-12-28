@@ -8,9 +8,16 @@ namespace Linq.Expressions.Translation.PostgreSql.Tests.Markers;
 // subtrees of a query.
 public sealed record MarkerTests
 {
+    private static readonly Type[] Markers =
+    [
+        typeof(PostgreSqlWindows),
+        typeof(PostgreSqlRecursion),
+        typeof(PostgreSqlTimeZone),
+    ];
+
     public static TheoryData<string> Methods =>
         [
-            .. new[] { typeof(PostgreSqlWindows), typeof(PostgreSqlRecursion) }
+            .. Markers
                 .SelectMany(type =>
                     type.GetMethods(BindingFlags.Public | BindingFlags.Static)
                 )
@@ -21,18 +28,16 @@ public sealed record MarkerTests
     [MemberData(nameof(Methods))]
     public void ThrowsWhenCalled(string name)
     {
-        MethodInfo method = new[]
-        {
-            typeof(PostgreSqlWindows),
-            typeof(PostgreSqlRecursion),
-        }
+        MethodInfo method = Markers
             .SelectMany(type =>
                 type.GetMethods(BindingFlags.Public | BindingFlags.Static)
             )
             .Single(candidate => Name(candidate) == name);
-        MethodInfo closed = method.MakeGenericMethod([
-            .. method.GetGenericArguments().Select(_ => typeof(int)),
-        ]);
+        MethodInfo closed = method.IsGenericMethodDefinition
+            ? method.MakeGenericMethod([
+                .. method.GetGenericArguments().Select(_ => typeof(int)),
+            ])
+            : method;
         object?[] arguments = [.. closed.GetParameters().Select(Default)];
 
         TargetInvocationException thrown = Assert.Throws<TargetInvocationException>(() =>
