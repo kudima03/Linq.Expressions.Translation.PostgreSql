@@ -163,4 +163,35 @@ public sealed class GroupOwnershipSemanticsTests(Database database)
             Customers.Select(c => Orders.Max(o => Customers.Count(x => x.Id < c.Id)))
         );
     }
+
+    // A key is read for each element of its own group only: that of a group of a
+    // subquery in the selector is still one of GROUP BY.
+    [Fact]
+    public void ReadsTheKeyOfAnotherGroupInASubqueryForTheElementsOfAGroup()
+    {
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => o.CustomerId)
+                .Select(g => new
+                {
+                    g.Key,
+                    Start = g.Max(o =>
+                        Orders
+                            .GroupBy(x => x.CreatedAt.Date)
+                            .OrderBy(h => h.Key)
+                            .Select(h =>
+                                PostgreSqlTimeZone.FirstInstant(h.Key, "Europe/Paris")
+                            )
+                            .First()
+                    ),
+                    Half = g.Max(o =>
+                        Orders
+                            .GroupBy(x => x.Quantity + 1)
+                            .OrderBy(h => h.Key)
+                            .Select(h => PostgreSqlNumeric.Divide(h.Key, 2))
+                            .First()
+                    ),
+                })
+        );
+    }
 }

@@ -12,8 +12,9 @@ internal sealed partial class Translator
     // computed in it is read exactly, and only the function rounds it.
     private bool _exact;
 
-    // Whether what is translated is computed for the elements of a group.
-    private bool _elements;
+    // The keys of the groups whose elements what is translated is computed for: a key
+    // is computed there for each of them.
+    private HashSet<SqlExpression> _elements = [];
 
     // An aggregate of the rows of the SELECT is one of its own where a subquery reads a
     // column of them in it, so a count of the rows is given one; one of all the rows is
@@ -70,10 +71,10 @@ internal sealed partial class Translator
     // has the same. An aggregate reads the key of a row, which is computed.
     private Shape Read(Shape key)
     {
-        return _exact && !_elements
+        return _exact
             ? key.Map(
                 (value, _) =>
-                    !_keys.Contains(value) ? value
+                    !IsKey(value) ? value
                     : IsUuid(value.Type) || value.Type == typeof(byte[])
                         ? new SqlFirst(value, [])
                     : new SqlAggregate(
@@ -88,21 +89,33 @@ internal sealed partial class Translator
             : key;
     }
 
-    private T Elementwise<T>(Func<T> grouped)
+    private T Elementwise<T>(GroupingShape group, Func<T> grouped)
     {
-        return Computed(grouped, true);
+        return Computed(
+            grouped,
+            [.. _elements, .. group.Key.Columns().Select(column => column.Value)]
+        );
+    }
+
+    // A computed key of GROUP BY, read for a group and not for each of its elements.
+    private bool IsKey(SqlExpression value)
+    {
+        return _keys.Contains(value) && !_elements.Contains(value);
     }
 
     // The position of an element is computed once for the group, not for its elements.
-    private T Groupwise<T>(Func<T> position)
+    private T Groupwise<T>(GroupingShape group, Func<T> position)
     {
-        return Computed(position, false);
+        return Computed(
+            position,
+            [.. _elements.Except(group.Key.Columns().Select(column => column.Value))]
+        );
     }
 
-    private T Computed<T>(Func<T> computed, bool elementwise)
+    private T Computed<T>(Func<T> computed, HashSet<SqlExpression> keys)
     {
-        bool elements = _elements;
-        _elements = elementwise;
+        HashSet<SqlExpression> elements = _elements;
+        _elements = keys;
         T result = computed();
         _elements = elements;
         return result;
@@ -115,8 +128,7 @@ internal sealed partial class Translator
             && (
                 value.IsAggregate
                     ? value.Any(part => part is SqlColumn)
-                    : (_elements || !_keys.Contains(value))
-                        && value.Operands.All(IsReadable)
+                    : !IsKey(value) && value.Operands.All(IsReadable)
             );
     }
 

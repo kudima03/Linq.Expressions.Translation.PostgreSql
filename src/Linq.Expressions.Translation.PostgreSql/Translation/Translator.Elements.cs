@@ -25,9 +25,10 @@ internal sealed partial class Translator
                 ? ElementAt(
                     new SqlOccurrences(value, order, group.Filter, false, typeof(Array)),
                     value,
-                    call
+                    call,
+                    group
                 )
-            : ElementAt(Collected(value, order, group.Filter), value, call);
+            : ElementAt(Collected(value, order, group.Filter), value, call, group);
     }
 
     private static NotSupportedException Unordered(MethodCallExpression call)
@@ -79,7 +80,8 @@ internal sealed partial class Translator
     private SqlExpression ElementAt(
         SqlExpression array,
         SqlExpression value,
-        MethodCallExpression call
+        MethodCallExpression call,
+        GroupingShape? group = null
     )
     {
         if (call.Method.Name == nameof(Enumerable.ElementAt))
@@ -92,7 +94,9 @@ internal sealed partial class Translator
         {
             throw Unsupported.Method(call.Method);
         }
-        SqlExpression position = Groupwise(() => Sql(call.Arguments[1]));
+        SqlExpression position = group is null
+            ? Sql(call.Arguments[1])
+            : Groupwise(group, () => Sql(call.Arguments[1]));
         return Substituted(
             new SqlElement(
                 array,

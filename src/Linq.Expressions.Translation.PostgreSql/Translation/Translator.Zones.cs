@@ -102,11 +102,12 @@ internal sealed partial class Translator
     // What a subquery names. It cannot read what its SELECT computes of its rows: a
     // window function or a COUNT(*) written in it is its own, over its one row, while
     // an aggregate of a column is still one of the SELECT, and a computed key of
-    // GROUP BY is found there only in such an aggregate, MIN of the one value it has.
+    // GROUP BY is found there only in such an aggregate, MIN of the one value it has,
+    // unless it is computed for the elements of a group, for each of which it is read.
     private SqlExpression Nameable(SqlExpression value, MethodCallExpression call)
     {
         bool aggregate = value.Any(part => part.IsAggregate);
-        bool key = value.Any(_keys.Contains);
+        bool key = value.Any(IsKey);
         return value.Any(part =>
                 part.IsWindow
                 || (part.IsAggregate && !part.Any(column => column is SqlColumn))
