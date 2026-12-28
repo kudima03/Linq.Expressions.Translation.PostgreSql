@@ -5,6 +5,12 @@ All notable changes to `Linq.Expressions.Translation.PostgreSql` are documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `PostgreSqlRegex`, a marker of PostgreSQL's regular expressions, whose dialect is not that of .NET's `Regex`: `RegexpLike(text, pattern)` is `text COLLATE "C" ~ pattern`, `RegexpSubstr(text, pattern[, subexpression])` the first match or one of its groups (`REGEXP_SUBSTR`, PostgreSQL 15 or later), NULL when there is none, and `RegexpReplace(text, pattern, replacement)` every match replaced (`REGEXP_REPLACE(..., 'g')`). The text is matched in the `"C"` collation, so that classes and case are ASCII whatever the locale of the database, and the text read is in the collation of the database again.
+
 ## [0.1.0-preview.0.11.4] - 2026-12-21
 
 ### Fixed
