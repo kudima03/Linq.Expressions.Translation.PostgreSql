@@ -276,7 +276,7 @@ internal sealed partial class Translator
         bool ordered = true
     )
     {
-        SelectQuery query = Restricted(source, ordered);
+        SelectQuery query = Readable(Restricted(source, ordered), predicate);
         Restrict(query, Scalar(Bind(predicate, query.Shape)));
         return query;
     }
@@ -307,7 +307,10 @@ internal sealed partial class Translator
 
     private SelectQuery Select(SqlQuery source, LambdaExpression selector)
     {
-        SelectQuery query = Open(source, Barrier.Distinct | Barrier.Projection);
+        SelectQuery query = Readable(
+            Open(source, Barrier.Distinct | Barrier.Projection),
+            selector
+        );
         SelectQuery? window = _window;
         _window = query;
         query.Shape = Bind(selector, query.Shape);
@@ -323,7 +326,10 @@ internal sealed partial class Translator
         TextOrder order
     )
     {
-        SelectQuery query = Open(source, Barrier.Paging | Barrier.Distinct);
+        SelectQuery query = Readable(
+            Open(source, Barrier.Paging | Barrier.Distinct),
+            selector
+        );
         return Ordered(query, Bind(selector, query.Shape), descending, then, order);
     }
 

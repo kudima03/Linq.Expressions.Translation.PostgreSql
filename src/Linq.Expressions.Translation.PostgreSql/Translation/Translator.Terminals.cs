@@ -394,12 +394,13 @@ internal sealed partial class Translator
         SqlExpression? distinct,
         SqlExpression? filter,
         bool windowed = false,
-        SqlWindow? window = null
+        SqlWindow? window = null,
+        SqlExpression? every = null
     )
     {
         SqlExpression count = new SqlAggregate(
             "COUNT",
-            distinct,
+            distinct ?? every,
             distinct is not null,
             filter,
             typeof(long),
@@ -431,7 +432,7 @@ internal sealed partial class Translator
             : count;
     }
 
-    private static SqlExpression Aggregate(
+    private SqlExpression Aggregate(
         string name,
         SqlExpression argument,
         Type type,
@@ -469,7 +470,7 @@ internal sealed partial class Translator
             // The sum of decimals that have the places of one has more digits.
             return Integral.Contains(result)
                     ? new SqlCast(sum, ScalarTypes.Number(result), result)
-                : value.IsFitted ? new SqlFitted(sum, false)
+                : value.IsFitted && !_exact ? new SqlFitted(sum, false)
                 : sum;
         }
         if (name != nameof(Queryable.Average))

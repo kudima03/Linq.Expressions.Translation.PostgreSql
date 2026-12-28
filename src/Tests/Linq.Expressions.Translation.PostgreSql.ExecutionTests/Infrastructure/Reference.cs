@@ -30,15 +30,22 @@ public static partial class Reference
                     .MakeGenericMethod(types)
                     .Invoke(null, [call, visit])!;
         }
-        return owner == typeof(PostgreSqlRecursion)
-            ? (Expression)
-                typeof(Reference)
-                    .GetMethod(
-                        nameof(Recursive),
-                        BindingFlags.NonPublic | BindingFlags.Static
-                    )!
-                    .MakeGenericMethod(call.Method.GetGenericArguments())
-                    .Invoke(null, [call, visit])!
+        return owner == typeof(PostgreSqlNumeric)
+                ? Expression.Call(
+                    typeof(NumericReference),
+                    call.Method.Name,
+                    null,
+                    [.. call.Arguments.Select(visit)]
+                )
+            : owner == typeof(PostgreSqlRecursion)
+                ? (Expression)
+                    typeof(Reference)
+                        .GetMethod(
+                            nameof(Recursive),
+                            BindingFlags.NonPublic | BindingFlags.Static
+                        )!
+                        .MakeGenericMethod(call.Method.GetGenericArguments())
+                        .Invoke(null, [call, visit])!
             : null;
     }
 
