@@ -65,6 +65,9 @@ internal sealed partial class Translator
         string name = call.Method.Name;
         return owner == typeof(Queryable) ? Subquery(call)
             : owner == typeof(PostgreSqlWindows) ? WindowFunction(call)
+            : owner == typeof(PostgreSqlRegex) ? Regex(call)
+            : owner == typeof(PostgreSqlText) ? TextFunction(call)
+            : owner == typeof(PostgreSqlTimeZone) ? InZone(call)
             : name == nameof(Equals) && call.Method.GetParameters().All(IsComparable)
                 ? Equated(call)
             : name == nameof(ToString) && call.Arguments.Count == 0 ? Stringified(call)
@@ -337,6 +340,8 @@ internal sealed partial class Translator
             (nameof(string.Format), _) => Formatted(call),
             (nameof(string.Join), 2) => Separated(call),
             (nameof(string.Normalize), _) => Normalized(call),
+            (nameof(string.PadLeft), _) => Padded("LPAD", call),
+            (nameof(string.PadRight), _) => Padded("RPAD", call),
             _ => throw Unsupported.Method(call.Method),
         };
     }
@@ -768,7 +773,7 @@ internal sealed partial class Translator
                     && call.Arguments[^1]
                         is ConstantExpression { Value: MidpointRounding.AwayFromZero } =>
                 new SqlFunction("ROUND", arguments[..^1], call.Type),
-            nameof(Math.Round) => Rounded(call, arguments[0]),
+            nameof(Math.Round) => Rounded(call, arguments),
             _ when MathFunctions.TryGetValue(name, out string? function) =>
                 new SqlFunction(function, arguments, call.Type),
             _ => throw Unsupported.Method(call.Method),

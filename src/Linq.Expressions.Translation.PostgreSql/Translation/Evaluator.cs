@@ -13,6 +13,15 @@ internal sealed class Evaluator(HashSet<Expression> candidates) : ExpressionVisi
         nameof(DateTime.Today),
     ];
 
+    // The functions of PostgreSqlText that fail on some arguments: of constants alone,
+    // the planner would fold them and fail the statement before any row.
+    private static readonly HashSet<string> Fallible =
+    [
+        nameof(PostgreSqlText.Lpad),
+        nameof(PostgreSqlText.Rpad),
+        nameof(PostgreSqlText.SplitPart),
+    ];
+
     // Set while visiting an operand that is evaluated only when it is reached: a
     // branch of a conditional or the right operand of ??, && and ||.
     private bool _lazy;
@@ -60,6 +69,10 @@ internal sealed class Evaluator(HashSet<Expression> candidates) : ExpressionVisi
     protected override Expression VisitMethodCall(MethodCallExpression node)
     {
         Expression visited = base.VisitMethodCall(node);
+        if (Fallible.Contains(node.Method.Name) && IsTextFunction(node))
+        {
+            return Deferred(visited);
+        }
         if (
             visited
                 is not MethodCallExpression
@@ -242,6 +255,8 @@ internal sealed class Evaluator(HashSet<Expression> candidates) : ExpressionVisi
                 )
             && !node.Type.IsByRefLike
             && !IsQueryOperator(node)
+            && !IsRegex(node)
+            && !IsTextFunction(node)
             && !IsEnumeration(node)
             && !IsClock(node);
     }
@@ -279,6 +294,13 @@ internal sealed class Evaluator(HashSet<Expression> candidates) : ExpressionVisi
         };
     }
 
+    // PostgreSQL's meaning is not computed in .NET.
+    private static bool IsTextFunction(Expression node)
+    {
+        return node is MethodCallExpression call
+            && call.Method.DeclaringType == typeof(PostgreSqlText);
+    }
+
     private static bool IsQueryOperator(Expression node)
     {
         return node is MethodCallExpression call
@@ -289,7 +311,15 @@ internal sealed class Evaluator(HashSet<Expression> candidates) : ExpressionVisi
                 )
                 || call.Method.DeclaringType == typeof(PostgreSqlWindows)
                 || call.Method.DeclaringType == typeof(PostgreSqlRecursion)
+                || call.Method.DeclaringType == typeof(PostgreSqlTimeZone)
             );
+    }
+
+    // PostgreSQL's regular expressions, which nothing computes in memory.
+    private static bool IsRegex(Expression node)
+    {
+        return node is MethodCallExpression call
+            && call.Method.DeclaringType == typeof(PostgreSqlRegex);
     }
 
     // Visits the operands of an operation, not what is below them.

@@ -309,7 +309,7 @@ internal sealed partial class Translator
     {
         SelectQuery query = IsListed(source)
             ? Wrap(source)
-            : Open(source, Barrier.Distinct | Barrier.Projection);
+            : Open(source, Barrier.Distinct | Barrier.Projection | Naming(selector));
         SelectQuery? window = _window;
         _window = query;
         query.Shape = Bind(selector, query.Shape);
@@ -325,7 +325,10 @@ internal sealed partial class Translator
         TextOrder order
     )
     {
-        SelectQuery query = Open(source, Barrier.Paging | Barrier.Distinct);
+        SelectQuery query = Open(
+            source,
+            Barrier.Paging | Barrier.Distinct | Naming(selector)
+        );
         return Ordered(query, Bind(selector, query.Shape), descending, then, order);
     }
 
