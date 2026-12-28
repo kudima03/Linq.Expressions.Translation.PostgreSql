@@ -4,7 +4,7 @@ using Linq.Expressions.Translation.PostgreSql.Syntax;
 
 namespace Linq.Expressions.Translation.PostgreSql.Translation;
 
-// The values of a group as an array, which one aggregate of
+// The values of a group or of a window's frame as an array, which one aggregate of
 // the SELECT computes: an element of it by a position the statement computes, from
 // other aggregates of the same rows for example, and its elements grouped again, to
 // count how often each occurs.
@@ -105,6 +105,109 @@ internal sealed partial class Translator
         );
     }
 
+    // The rows of a frame sorted by the value read of them. PostgreSQL has no ORDER BY
+    // in a window aggregate, and ARRAY_SORT sorts an array by its elements.
+    private FrameShape Sorted(FrameShape frame, MethodCallExpression call)
+    {
+        string name = call.Method.Name;
+        bool itself =
+            name is nameof(Enumerable.Order) or nameof(Enumerable.OrderDescending);
+        TextOrder text = Sorted(call);
+        if (call.Arguments.Count > (itself ? 1 : 2) && text == TextOrder.Collated)
+        {
+            throw Unsupported.Method(call.Method);
+        }
+        SqlExpression value = Scalar(frame.Element);
+        bool sorted =
+            itself
+            || SqlWriter.Text(Scalar(Bind(Lambda(call, 1), frame.Element)))
+                == SqlWriter.Text(value);
+        return !sorted
+                ? throw new NotSupportedException(
+                    $"'{name}' of the rows of a window sorts them by the value read of them only: select the value before {name}."
+                )
+            : MayBeNaN(value)
+                ? throw new NotSupportedException(
+                    $"'{name}' of the rows of a window is not supported for floating-point numbers: ARRAY_SORT puts NaN last, where .NET puts it first."
+                )
+            : new FrameShape(
+                frame.Window,
+                frame.Element,
+                frame.Filter,
+                (name.EndsWith("Descending", StringComparison.Ordinal), text)
+            );
+    }
+
+    // ARRAY_SORT(array[, descending[, nulls first]]) puts nulls first when it is
+    // descending, where .NET puts them last.
+    private SqlExpression ElementAt(FrameShape frame, MethodCallExpression call)
+    {
+        if (frame.Order is not (bool descending, TextOrder text))
+        {
+            throw Unordered(call);
+        }
+        SqlExpression value = Whole(Argument(Scalar(frame.Element)));
+        List<SqlExpression> arguments =
+        [
+            new SqlAggregate(
+                "ARRAY_AGG",
+                Keyed(value, text),
+                false,
+                frame.Filter,
+                typeof(Array),
+                false,
+                frame.Window.Window
+            ),
+        ];
+        if (descending || value.Nullable)
+        {
+            arguments.Add(new SqlConstant(descending, typeof(bool)));
+        }
+        if (value.Nullable)
+        {
+            arguments.Add(new SqlConstant(!descending, typeof(bool)));
+        }
+        return Restored(
+            ElementAt(
+                new SqlFunction("ARRAY_SORT", arguments, typeof(Array)),
+                value,
+                call
+            ),
+            true,
+            text
+        );
+    }
+
+    // The rows of a frame as an array, empty over no row, where ARRAY_AGG is NULL. An
+    // array has no kind of its own for the DateTime values in it.
+    private static SqlExpression Listed(FrameShape frame, Type type)
+    {
+        SqlExpression value = Whole(Argument(Scalar(frame.Element)));
+        if (frame.Order is not null || value.TimeKind != SqlKind.Unspecified)
+        {
+            throw new NotSupportedException(
+                "'ToArray' of the rows of a window is translated in the order of the window only, and for DateTime values of the kind Unspecified (DateTime.SpecifyKind)."
+            );
+        }
+        SqlAggregate array = new(
+            "ARRAY_AGG",
+            value,
+            false,
+            frame.Filter,
+            type,
+            false,
+            frame.Window.Window
+        );
+        return array.Nullable
+            ? new SqlFunction(
+                "COALESCE",
+                [array, new SqlFragment("'{}'", type)],
+                type,
+                false
+            )
+            : array;
+    }
+
     // The values of a group as rows. An aggregate that reads no column of its rows
     // would be one of the rows of UNNEST, where PostgreSQL allows none.
     private static ElementsShape Elements(
@@ -149,8 +252,16 @@ internal sealed partial class Translator
         );
     }
 
+    // UNNEST stands in FROM, where PostgreSQL allows an aggregate of the query around
+    // it but no window function: an array of a frame is read from a derived table.
     private SqlQuery Correlated(ElementsShape elements)
     {
+        if (elements.Array.Any(part => part.IsWindow))
+        {
+            throw new NotSupportedException(
+                "The rows of a window read as an array are grouped outside the selector of its Over: select the array there, and group it in a Select after it."
+            );
+        }
         string alias = NextAlias();
         SelectQuery rows = new(
             new UnnestSource(elements.Array, elements.Ordered, alias),
@@ -170,5 +281,17 @@ internal sealed partial class Translator
             rows,
             Sequence
         );
+    }
+
+    // A projection that holds the rows of a frame as an array is a derived table for
+    // the projection that reads it.
+    private static bool IsListed(SqlQuery source)
+    {
+        return source is SelectQuery { Windowed: true }
+            && source
+                .Shape.Columns()
+                .Any(column =>
+                    column.Value.Type.IsArray && column.Value.Any(part => part.IsWindow)
+                );
     }
 }

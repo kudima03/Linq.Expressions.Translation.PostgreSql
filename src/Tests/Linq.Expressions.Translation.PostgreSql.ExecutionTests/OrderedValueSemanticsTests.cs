@@ -10,6 +10,10 @@ public sealed class OrderedValueSemanticsTests(Database database)
 {
     private static readonly int[] Total = [0];
 
+    private static readonly PostgreSqlFrame Moving = PostgreSqlFrame.Rows(-3, 0);
+
+    private static readonly PostgreSqlFrame Following = PostgreSqlFrame.Rows(1, 4);
+
     public static TheoryData<decimal> Fractions => [0m, 0.07m, 0.25m, 0.5m, 0.9m, 1m];
 
     [Theory]
@@ -457,6 +461,111 @@ public sealed class OrderedValueSemanticsTests(Database database)
         );
 
         Assert.Equal(1, plan.Split(" on \"Order\" ").Length - 1);
+    }
+
+    [Fact]
+    public void ReadsTheValuesOfAFrame()
+    {
+        foreach (PostgreSqlFrame frame in new[] { Moving, Following })
+        {
+            database.AssertSameRows(
+                Trees.Over(
+                    Orders,
+                    o => o.IsPaid,
+                    rows => rows.OrderBy(o => o.Id),
+                    frame,
+                    (o, w) =>
+                        new
+                        {
+                            o.Id,
+                            Median = w
+                                .Rows.Select(x => x.Total)
+                                .Order()
+                                .ElementAtOrDefault(w.Rows.Count() / 2),
+                            Down = w
+                                .Rows.Select(x => x.Total)
+                                .OrderDescending()
+                                .Count(v => v > 1),
+                            Up = w
+                                .Rows.Select(x => x.Priority)
+                                .OrderBy(v => v)
+                                .ElementAtOrDefault(1),
+                            Last = w
+                                .Rows.Select(x => x.Priority)
+                                .OrderByDescending(v => v)
+                                .ElementAtOrDefault(1),
+                            Present = w
+                                .Rows.Select(x => x.Discount)
+                                .Where(v => v != null)
+                                .Order()
+                                .ElementAtOrDefault(
+                                    (w.Rows.Count(x => x.Discount != null) - 1) / 2
+                                ),
+                            Note = w
+                                .Rows.Select(x => x.Note)
+                                .Where(v => v != null)
+                                .Order(StringComparer.Ordinal)
+                                .ElementAtOrDefault(0),
+                            Point = w
+                                .Rows.Select(x => x.Note)
+                                .OrderDescending(PostgreSqlCollation.C)
+                                .ElementAtOrDefault(0),
+                            Created = w
+                                .Rows.Select(x => x.CreatedAt)
+                                .OrderDescending()
+                                .ElementAtOrDefault(1),
+                        }
+                )
+            );
+        }
+    }
+
+    // The rows of a frame as an array, whose elements a projection after the window
+    // counts.
+    [Fact]
+    public void CountsTheOccurrencesOfAValueInAFrame()
+    {
+        foreach (PostgreSqlFrame frame in new[] { Moving, Following })
+        {
+            database.AssertSameRows(
+                Trees
+                    .Over(
+                        Orders,
+                        o => o.IsPaid,
+                        rows => rows.OrderBy(o => o.Id),
+                        frame,
+                        (o, w) =>
+                            new
+                            {
+                                o.Id,
+                                Quantities = w.Rows.Select(x => x.Quantity).ToArray(),
+                                Notes = w
+                                    .Rows.Select(x => x.Note)
+                                    .Where(v => v != null)
+                                    .ToArray(),
+                            }
+                    )
+                    .Select(r => new
+                    {
+                        r.Id,
+                        r.Quantities,
+                        Count = r.Notes.Length,
+                        Joined = string.Join(", ", r.Notes),
+                        Quantity = r
+                            .Quantities.GroupBy(v => v)
+                            .OrderByDescending(q => q.Count())
+                            .ThenBy(q => q.Key)
+                            .Select(q => q.Key)
+                            .FirstOrDefault(),
+                        Note = r
+                            .Notes.GroupBy(v => v)
+                            .OrderByDescending(q => q.Count())
+                            .ThenBy(q => q.Key, PostgreSqlCollation.C)
+                            .Select(q => q.Key)
+                            .FirstOrDefault(),
+                    })
+            );
+        }
     }
 
     private static string Text(IQueryable query)

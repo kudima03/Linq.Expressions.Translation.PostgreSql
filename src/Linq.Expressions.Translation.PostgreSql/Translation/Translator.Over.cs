@@ -294,6 +294,17 @@ internal sealed partial class Translator
     private Shape Framed(FrameShape frame, MethodCallExpression call)
     {
         string name = call.Method.Name;
+        if (name is nameof(Enumerable.ElementAt) or nameof(Enumerable.ElementAtOrDefault))
+        {
+            return new ScalarShape(ElementAt(frame, call));
+        }
+        if (
+            WindowSorts.Contains(name)
+            && !name.StartsWith("Then", StringComparison.Ordinal)
+        )
+        {
+            return Sorted(frame, call);
+        }
         LambdaExpression? argument = call.Arguments.Count > 1 ? Lambda(call, 1) : null;
         if (argument is not null && !IsClosed(argument))
         {
@@ -310,9 +321,15 @@ internal sealed partial class Translator
         {
             nameof(Enumerable.Where) => new FrameShape(
                 frame.Window,
-                frame.Element,
-                Predicate()
+                Kept(argument!, frame.Element),
+                Predicate(),
+                frame.Order
             ),
+            nameof(Enumerable.Select) when frame.Order is not null =>
+                throw new NotSupportedException(
+                    "'Select' of the sorted rows of a window is not supported; select the value before it is sorted."
+                ),
+            nameof(Enumerable.ToArray) => new ScalarShape(Listed(frame, call.Type)),
             nameof(Enumerable.Select) => new FrameShape(
                 frame.Window,
                 Bind(argument!, frame.Element),
