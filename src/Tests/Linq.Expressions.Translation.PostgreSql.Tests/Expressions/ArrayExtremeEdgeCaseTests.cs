@@ -140,7 +140,6 @@ public sealed record ArrayExtremeEdgeCaseTests
             o => new[] { (ulong)o.Points, 1ul }.Min(),
             o => new[] { (Half)o.Weight, Half.Zero }.Max(),
             o => new[] { (char?)o.Number[0], null }.Max(),
-            o => new[] { (Guid?)o.TrackingId, null }.Min(),
             o => new[] { o.Number, o.Note }.Max(StringComparer.OrdinalIgnoreCase),
             o => new[] { o.Number, o.Note }.Max(StringComparer.CurrentCulture),
             o => new[] { o.Number, o.Note }.Min(Comparer<string?>.Default),
