@@ -10,7 +10,12 @@ public sealed record MarkerTests
 {
     public static TheoryData<string> Methods =>
         [
-            .. new[] { typeof(PostgreSqlWindows), typeof(PostgreSqlRecursion) }
+            .. new[]
+            {
+                typeof(PostgreSqlWindows),
+                typeof(PostgreSqlRecursion),
+                typeof(PostgreSqlRegex),
+            }
                 .SelectMany(type =>
                     type.GetMethods(BindingFlags.Public | BindingFlags.Static)
                 )
@@ -25,14 +30,17 @@ public sealed record MarkerTests
         {
             typeof(PostgreSqlWindows),
             typeof(PostgreSqlRecursion),
+            typeof(PostgreSqlRegex),
         }
             .SelectMany(type =>
                 type.GetMethods(BindingFlags.Public | BindingFlags.Static)
             )
             .Single(candidate => Name(candidate) == name);
-        MethodInfo closed = method.MakeGenericMethod([
-            .. method.GetGenericArguments().Select(_ => typeof(int)),
-        ]);
+        MethodInfo closed = method.IsGenericMethod
+            ? method.MakeGenericMethod([
+                .. method.GetGenericArguments().Select(_ => typeof(int)),
+            ])
+            : method;
         object?[] arguments = [.. closed.GetParameters().Select(Default)];
 
         TargetInvocationException thrown = Assert.Throws<TargetInvocationException>(() =>
