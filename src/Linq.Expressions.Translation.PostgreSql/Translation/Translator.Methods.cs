@@ -66,6 +66,7 @@ internal sealed partial class Translator
         return owner == typeof(Queryable) ? Subquery(call)
             : owner == typeof(PostgreSqlWindows) ? WindowFunction(call)
             : owner == typeof(PostgreSqlRegex) ? Regex(call)
+            : owner == typeof(PostgreSqlText) ? TextFunction(call)
             : name == nameof(Equals) && call.Method.GetParameters().All(IsComparable)
                 ? Equated(call)
             : name == nameof(ToString) && call.Arguments.Count == 0 ? Stringified(call)
@@ -328,6 +329,8 @@ internal sealed partial class Translator
             (nameof(string.Format), _) => Formatted(call),
             (nameof(string.Join), 2) => Separated(call),
             (nameof(string.Normalize), _) => Normalized(call),
+            (nameof(string.PadLeft), _) => Padded("LPAD", call),
+            (nameof(string.PadRight), _) => Padded("RPAD", call),
             _ => throw Unsupported.Method(call.Method),
         };
     }

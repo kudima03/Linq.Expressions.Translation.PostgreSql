@@ -382,17 +382,6 @@ public sealed record UnsupportedExpressionTests
     }
 
     [Fact]
-    public void RejectsPadLeft()
-    {
-        Expression query = Orders.Select(o => o.Number.PadLeft(10, '0')).Expression;
-
-        NotSupportedException exception = Assert.Throws<NotSupportedException>(() =>
-            new PostgreSqlQuery(query).TextValue
-        );
-        Assert.Contains("PadLeft", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void RejectsInsert()
     {
         Expression query = Orders.Select(o => o.Number.Insert(1, "x")).Expression;

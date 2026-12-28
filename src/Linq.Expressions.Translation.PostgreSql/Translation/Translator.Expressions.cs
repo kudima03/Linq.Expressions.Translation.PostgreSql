@@ -137,6 +137,9 @@ internal sealed partial class Translator
             && creation.Arguments is [Expression { Type: Type first }, ..]
             && first == typeof(long)
                 ? new ScalarShape(Moment(creation))
+            : creation.Type == typeof(string)
+            && creation.Arguments is [Expression character, Expression count]
+                ? new ScalarShape(Repeated(Sql(character), Sql(count)))
             : Constructed(creation) is SqlExpression built ? new ScalarShape(built)
             : New(creation);
     }
@@ -713,6 +716,17 @@ internal sealed partial class Translator
             {
                 Concatenated(element, parts);
             }
+            return;
+        }
+        if (
+            argument
+                is MethodCallExpression { Method.Name: nameof(Enumerable.Repeat) } call
+            && call.Method.DeclaringType == typeof(Enumerable)
+        )
+        {
+            List<SqlExpression> repeated = [];
+            Appended(call.Arguments[0], repeated);
+            parts.Add(Repeated(Joined(repeated), Sql(call.Arguments[1])));
             return;
         }
         Concatenated(argument, parts);
