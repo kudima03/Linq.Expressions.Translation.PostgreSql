@@ -19,7 +19,7 @@ internal sealed class SqlNumeric(
     public override bool Nullable => operands.Any(operand => operand.Nullable);
 
     // It has every place a System.Decimal holds, so what is computed of it has more.
-    public override bool IsFitted => true;
+    public override SqlPlaces Places => SqlPlaces.Full;
 
     public override void Render(SqlWriter writer, SqlMode mode)
     {

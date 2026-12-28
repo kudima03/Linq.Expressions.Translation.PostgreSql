@@ -22,7 +22,7 @@ internal sealed class SqlFirst(
 
     public override SqlKind TimeKind => value.TimeKind;
 
-    public override bool IsFitted => value.IsFitted;
+    public override SqlPlaces Places => value.Places;
 
     public override void Render(SqlWriter writer, SqlMode mode)
     {

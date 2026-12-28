@@ -5,7 +5,8 @@ namespace Linq.Expressions.Translation.PostgreSql.Translation;
 
 // System.Decimal against numeric. A decimal holds 96 bits of digits and up to 28
 // decimal places; a numeric has no such limit, so its sums, differences and
-// products are exact where a decimal rounds or overflows, and they are left exact.
+// products are exact where a decimal rounds or overflows, and they are left exact in
+// the statement; a client reads them as a decimal (Legible).
 // A quotient is not exact in either: numeric cuts it at a scale of its own, about
 // 16 significant digits or the scale of the operands, where a decimal keeps as many
 // decimal places as its 96 bits hold. A quotient and an average are therefore
@@ -44,8 +45,24 @@ internal sealed partial class Translator
     // client reads: it is fitted as a quotient is. Of other decimals it is exact.
     private static bool IsInexact(SqlBinary operation)
     {
-        return operation.Symbol is "+" or "-" or "*"
-            && (operation.Left.IsFitted || operation.Right.IsFitted);
+        return operation.Symbol is "+" or "-" or "*" && operation.Places.Fitted;
+    }
+
+    // A decimal as a client reads it, which fails on a numeric of more places than a
+    // System.Decimal holds, though they be zeros. The statement computes with a
+    // product and with the zeros a rounded value is padded with as they are, so that
+    // a value is fitted, or its zeros trimmed, only where it leaves the statement.
+    private SqlExpression Legible(SqlExpression value)
+    {
+        return IsLegible(value) ? value
+            : value.Places.Count > SqlPlaces.Most ? Fitted(value)
+            : new SqlFunction("TRIM_SCALE", [value], value.Type, value.Nullable);
+    }
+
+    private static bool IsLegible(SqlExpression value)
+    {
+        return !IsDecimal(value.Type)
+            || value.Places is { Count: <= SqlPlaces.Most, Padded: false };
     }
 
     private static readonly double Tenth = 0.1;

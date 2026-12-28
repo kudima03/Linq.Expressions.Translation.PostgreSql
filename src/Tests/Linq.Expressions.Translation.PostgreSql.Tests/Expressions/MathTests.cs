@@ -518,7 +518,7 @@ public sealed record MathTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT ROUND(t0."Total", 2)
+                SELECT TRIM_SCALE(ROUND(t0."Total", 2))
                 FROM "Order" AS t0
                 """
             ),
@@ -554,7 +554,7 @@ public sealed record MathTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT ROUND(t0."Total" * 1.19, 2)
+                SELECT TRIM_SCALE(ROUND(t0."Total" * 1.19, 2))
                 FROM "Order" AS t0
                 """
             ),
@@ -916,7 +916,7 @@ public sealed record MathTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT COALESCE(SUM(ROUND(t0."Total", 2)), 0)
+                SELECT TRIM_SCALE(COALESCE(SUM(ROUND(t0."Total", 2)), 0))
                 FROM "Order" AS t0
                 """
             ),

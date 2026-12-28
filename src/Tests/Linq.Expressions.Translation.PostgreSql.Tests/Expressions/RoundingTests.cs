@@ -31,7 +31,7 @@ public sealed record RoundingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CASE WHEN (ABS((t0."Total" * 100) - TRUNC(t0."Total" * 100)) = 0.5) AND (MOD(TRUNC(t0."Total" * 100), 2) = 0) THEN TRUNC(t0."Total", 2) ELSE ROUND(t0."Total", 2) END
+                SELECT TRIM_SCALE(CASE WHEN (ABS((t0."Total" * 100) - TRUNC(t0."Total" * 100)) = 0.5) AND (MOD(TRUNC(t0."Total" * 100), 2) = 0) THEN TRUNC(t0."Total", 2) ELSE ROUND(t0."Total", 2) END)
                 FROM "Order" AS t0
                 """
             ),
@@ -67,7 +67,7 @@ public sealed record RoundingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT CASE WHEN (ABS((t0."Total" * 100) - TRUNC(t0."Total" * 100)) = 0.5) AND (MOD(TRUNC(t0."Total" * 100), 2) = 0) THEN TRUNC(t0."Total", 2) ELSE ROUND(t0."Total", 2) END
+                SELECT TRIM_SCALE(CASE WHEN (ABS((t0."Total" * 100) - TRUNC(t0."Total" * 100)) = 0.5) AND (MOD(TRUNC(t0."Total" * 100), 2) = 0) THEN TRUNC(t0."Total", 2) ELSE ROUND(t0."Total", 2) END)
                 FROM "Order" AS t0
                 """
             ),
@@ -268,7 +268,7 @@ public sealed record RoundingTests
         Assert.Equal(
             Sql.Valid(
                 """
-                SELECT ROUND(t0."Total", CAST(LEAST(t0."Points", 28) AS integer))
+                SELECT TRIM_SCALE(ROUND(t0."Total", CAST(LEAST(t0."Points", 28) AS integer)))
                 FROM "Order" AS t0
                 """
             ),

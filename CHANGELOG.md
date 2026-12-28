@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Order`, `OrderDescending`, `OrderBy` and `OrderByDescending` of the rows of a window's frame by the value read of them, with `ElementAtOrDefault(position)`: `(ARRAY_SORT(ARRAY_AGG(value) OVER (...)))[position + 1]`, which needs PostgreSQL 18 or later. `ToArray` of the rows of a frame is `ARRAY_AGG(value) OVER (...)`, and a `Select` after the `Over` that reads such an array reads it from a derived table.
 - `PostgreSqlNumeric`: markers for functions of `numeric` that yield the exact value rounded once, half away from zero, to 28 significant digits, all of which a `decimal` holds: `Round`, `Divide`, `Sqrt` (of a value and of an exact quotient), `Exp`, `Ln`, `Log10`, `Log`, `Power`, `Sin`, `Cos`, `Tan`, `Asin`, `Acos`, `Atan` and `Atan2`. Nothing is computed in double precision; the statement fails rather than return a value whose last digit it cannot decide, one of more than 28 digits before its point, or one of an argument the function is not defined for. An operand is computed exactly and written once in the statement. PostgreSQL 13 or later.
 
+### Fixed
+
+- A decimal of more places than a `System.Decimal` holds can be read. A client reads no more digits than that, zeros included, and Npgsql threw `OverflowException` or `IndexOutOfRangeException` while it read the rows, which no refusal warned of: `Math.Round(x, 16)` of `12345678901234.56789012345678`, which `ROUND` pads with zeros to 30 digits, `x.A * x.B` of two `numeric(38, 20)` columns (40 places, `2.50…0` too), `Sum` of such products, `x * 0.1m` on every level of a recursion, `decimal.Parse` of a text of more digits, and `Lag` of a quotient multiplied. Where such a value leaves the statement, its zeros are trimmed (`SELECT TRIM_SCALE(ROUND(x, 2))`) or it is rounded to a `decimal` as a quotient is, which is what .NET computes; what the statement compares, groups, sorts and writes as a text is unchanged. A product by an integer, by a constant of nine places or fewer, and a sum or a difference of columns are written as before.
+
 ## [0.1.0-preview.0.11.4] - 2026-12-21
 
 ### Fixed

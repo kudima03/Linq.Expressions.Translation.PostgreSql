@@ -708,7 +708,7 @@ internal sealed partial class Translator
         }
         IReadOnlyList<bool> nullability = inner.Nullability();
         IReadOnlyList<SqlKind> kinds = inner.Kinds();
-        IReadOnlyList<bool> fitted = inner.Fitted();
+        IReadOnlyList<SqlPlaces> places = inner.Places();
         int index = 0;
         SelectQuery outer = new(
             new DerivedSource(inner, alias),
@@ -720,7 +720,7 @@ internal sealed partial class Translator
                         value.Type,
                         nullability[index],
                         kinds[index],
-                        fitted[index++],
+                        places[index++],
                         inner is SelectQuery ? value.Offset : null
                     ),
                 null

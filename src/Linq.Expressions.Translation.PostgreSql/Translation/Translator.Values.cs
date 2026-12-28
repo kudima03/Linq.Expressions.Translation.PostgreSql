@@ -75,7 +75,8 @@ internal sealed partial class Translator
                         column.Name,
                         column.Type,
                         rows.Any(row => row[index] is null),
-                        Kind(rows.Select(row => row[index]))
+                        Kind(rows.Select(row => row[index])),
+                        Places(rows.Select(row => row[index]))
                     )
             )
         );
@@ -116,6 +117,14 @@ internal sealed partial class Translator
         return universal.Count > 1 ? SqlKind.Mixed
             : universal.Contains(true) ? SqlKind.Utc
             : SqlKind.Unspecified;
+    }
+
+    // The most places a decimal of a column has.
+    private static SqlPlaces Places(IEnumerable<object?> cells)
+    {
+        return new SqlPlaces(
+            cells.OfType<decimal>().Select(number => (int)number.Scale).Append(0).Max()
+        );
     }
 
     private static SqlExpression Cell(object? value, Type type, bool first)

@@ -180,9 +180,9 @@ internal sealed partial class Translator
 
     // The rows of a frame as an array, empty over no row, where ARRAY_AGG is NULL. An
     // array has no kind of its own for the DateTime values in it.
-    private static SqlExpression Listed(FrameShape frame, Type type)
+    private SqlExpression Listed(FrameShape frame, Type type)
     {
-        SqlExpression value = Whole(Argument(Scalar(frame.Element)));
+        SqlExpression value = Legible(Whole(Argument(Scalar(frame.Element))));
         if (frame.Order is not null || value.TimeKind != SqlKind.Unspecified)
         {
             throw new NotSupportedException(
@@ -230,7 +230,7 @@ internal sealed partial class Translator
                     value.Type,
                     value.Nullable,
                     value.TimeKind,
-                    value.IsFitted
+                    value.Places
                 ),
                 group.Sequence.Count > 0
             );
@@ -246,7 +246,7 @@ internal sealed partial class Translator
                 UnnestSource.Value,
                 element,
                 !element.IsValueType || Nullable.GetUnderlyingType(element) is not null,
-                fitted: array.IsFitted
+                places: array.Places
             ),
             true
         );

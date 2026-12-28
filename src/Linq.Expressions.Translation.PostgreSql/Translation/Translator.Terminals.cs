@@ -468,7 +468,7 @@ internal sealed partial class Translator
             // The sum of decimals that have the places of one has more digits.
             return Integral.Contains(result)
                     ? new SqlCast(sum, ScalarTypes.Number(result), result)
-                : value.IsFitted && !_exact ? new SqlFitted(sum, false)
+                : value.Places.Fitted && !_exact ? new SqlFitted(sum, false)
                 : sum;
         }
         if (name != nameof(Queryable.Average))

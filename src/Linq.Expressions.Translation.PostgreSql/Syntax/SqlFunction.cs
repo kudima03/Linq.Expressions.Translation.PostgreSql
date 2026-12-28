@@ -11,10 +11,23 @@ internal sealed class SqlFunction(
 
     public override bool Nullable => nullable;
 
-    // One of the arguments, or the absolute value of one, has its places.
-    public override bool IsFitted =>
-        (Unifying.Contains(name) || name == "ABS")
-        && arguments.Any(argument => argument.IsFitted);
+    // One of the arguments, or the absolute value of one, has its places, and a value
+    // rounded to digits as many as them.
+    public override SqlPlaces Places =>
+        (name, arguments) switch
+        {
+            ("ROUND" or "TRUNC", [_, SqlConstant { Value: int digits }])
+                when digits > 0 => new SqlPlaces(digits, Padded: true),
+            ("ROUND" or "TRUNC", [_, not SqlConstant]) => new SqlPlaces(
+                SqlPlaces.Most,
+                Padded: true
+            ),
+            ("ROUND" or "TRUNC" or "CEILING" or "FLOOR", _) => SqlPlaces.Whole,
+            ("TRIM_SCALE", _) => SqlPlaces.Of(arguments) with { Padded = false },
+            _ => Unifying.Contains(name) || name == "ABS"
+                ? SqlPlaces.Of(arguments)
+                : SqlPlaces.Column,
+        };
 
     public override bool IsLoose =>
         Unifying.Contains(name) && arguments.All(argument => argument.IsLoose);

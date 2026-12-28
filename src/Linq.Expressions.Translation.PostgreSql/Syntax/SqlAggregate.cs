@@ -30,8 +30,8 @@ internal sealed class SqlAggregate(
             )
         );
 
-    // MIN and MAX of fitted decimals are one of them.
-    public override bool IsFitted => argument is { IsFitted: true };
+    // MIN and MAX of decimals are one of them, and SUM has the places of them all.
+    public override SqlPlaces Places => argument?.Places ?? SqlPlaces.Whole;
 
     // A window aggregate may aggregate the groups of its SELECT, but PostgreSQL
     // allows no aggregate in its FILTER: the filter then chooses the argument, which

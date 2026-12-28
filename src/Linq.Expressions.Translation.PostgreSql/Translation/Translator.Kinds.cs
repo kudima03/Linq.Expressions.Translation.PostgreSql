@@ -62,8 +62,9 @@ internal sealed partial class Translator
         );
     }
 
-    // The columns of the result are read by the client: a Utc DateTime as an instant.
-    // The sides of a set operation yield one column, so they have to agree.
+    // The columns of the result are read by the client: a Utc DateTime as an instant,
+    // and a decimal as a System.Decimal holds it (Legible). The sides of a set
+    // operation yield one column, so their kinds have to agree.
     private void Read(SqlQuery query, IReadOnlyList<SqlKind> kinds)
     {
         if (kinds.Contains(SqlKind.Mixed))
@@ -77,36 +78,41 @@ internal sealed partial class Translator
             return;
         }
         SelectQuery select = (SelectQuery)query;
-        if (!kinds.Contains(SqlKind.Utc))
+        if (
+            !kinds.Contains(SqlKind.Utc)
+            && select.Shape.Columns().All(column => IsLegible(column.Value))
+        )
         {
             return;
         }
-        // SELECT DISTINCT is ordered by what it selects, the instants.
-        Dictionary<string, SqlExpression> instants = [];
+        // SELECT DISTINCT is ordered by what it selects, the values read.
+        Dictionary<string, SqlExpression> read = [];
         int index = 0;
         select.Shape = select.Shape.Map(
             (value, _) =>
             {
-                if (kinds[index++] != SqlKind.Utc)
+                SqlExpression result =
+                    kinds[index++] == SqlKind.Utc
+                        ? Instant(value, value.Type)
+                        : Legible(value);
+                if (result != value)
                 {
-                    return value;
+                    read[SqlWriter.Text(value)] = result;
                 }
-                SqlExpression instant = Instant(value, value.Type);
-                instants[SqlWriter.Text(value)] = instant;
-                return instant;
+                return result;
             },
             null
         );
-        if (select.Distinct)
+        if (select.Distinct && read.Count > 0)
         {
             select.Orderings =
             [
                 .. select.Orderings.Select(ordering =>
-                    instants.TryGetValue(
+                    read.TryGetValue(
                         SqlWriter.Text(ordering.Key),
-                        out SqlExpression? instant
+                        out SqlExpression? result
                     )
-                        ? new Ordering(instant, ordering.Descending, ordering.NullsLast)
+                        ? new Ordering(result, ordering.Descending, ordering.NullsLast)
                         : ordering
                 ),
             ];
