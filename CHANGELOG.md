@@ -5,6 +5,13 @@ All notable changes to `Linq.Expressions.Translation.PostgreSql` are documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `Min` and `Max` of `Guid` values, over a query, a group, a filter and the rows of a window, `MinBy` and `MaxBy` with a `Guid` key or a tuple key that has one, and `Max` / `Min` of an array of a few `Guid` values. They were refused as if PostgreSQL ordered uuids differently from .NET, which it does not: `Guid.CompareTo` compares the fields as unsigned numbers in the order they are written, and PostgreSQL the bytes in that order. PostgreSQL only has no `min(uuid)` and `max(uuid)` (`42883`), so the extreme is taken of the texts, whose lowercase hexadecimal digits are in the same order in the `"C"` collation: `CAST(MIN(CAST(x AS text) COLLATE "C") AS uuid)`. `MinBy` and `MaxBy` order by the uuid, and an array is `GREATEST` / `LEAST`.
+- `Math.Round` of a `decimal` half to even to digits computed for each row (`Math.Round(x.Total, x.Digits)`), scaled by `POWER(CAST(10 AS numeric), digits)`, which is exact. It was refused with a message that named the expression of the digits, `The expression node 'Convert' is not supported`, for example, though no conversion was the reason; away from zero, computed digits were already translated. A `double` is still rounded to constant digits only, and the message says so.
+
 ## [0.1.0-preview.0.11.4] - 2026-12-21
 
 ### Fixed
