@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using Linq.Expressions.Translation.PostgreSql.Mapping;
 using Linq.Expressions.Translation.PostgreSql.Syntax;
 
 namespace Linq.Expressions.Translation.PostgreSql.Translation;
@@ -7,7 +8,9 @@ namespace Linq.Expressions.Translation.PostgreSql.Translation;
 // their members by their ticks, whatever their kind, so a DateTime is a timestamp
 // in the statement; one of the kind Utc (SqlUtc, or a column of them) is converted
 // to the UTC offset, a timestamptz, only where it leaves the statement as a result
-// or becomes a DateTimeOffset, so that it is read with the kind Utc.
+// or becomes a DateTimeOffset, so that it is read with the kind Utc. One of no kind
+// becomes a DateTimeOffset as a local time does in .NET, in the time zone of the
+// session, which stands for the local one.
 internal sealed partial class Translator
 {
     // A timestamp at the UTC offset, or an instant as the timestamp of its UTC time.
@@ -32,6 +35,33 @@ internal sealed partial class Translator
             && !_keys.Contains(value)
             ? zoned.Left
             : Zoned(value, type);
+    }
+
+    // The local time an instant was converted from: the timestamp cast to a timestamptz,
+    // unless that is a key of GROUP BY, whose parts PostgreSQL does not find there.
+    private SqlExpression? LocalTime(SqlExpression instant)
+    {
+        return
+            !_keys.Contains(instant)
+            && instant is SqlCast { Operand: SqlExpression moment }
+            && ScalarTypes.Underlying(instant.Type) == typeof(DateTimeOffset)
+            && ScalarTypes.Underlying(moment.Type) == typeof(DateTime)
+            ? moment
+            : null;
+    }
+
+    // A local time is compared with an instant as it is: PostgreSQL compares a
+    // timestamp with a timestamptz through the session time zone, and an index on the
+    // timestamp serves the comparison. Two local times are compared as instants: one
+    // the clocks skip is the instant of a later one.
+    private (SqlExpression Left, SqlExpression Right) Compared(
+        SqlExpression left,
+        SqlExpression right
+    )
+    {
+        return LocalTime(left) is not null && LocalTime(right) is not null
+            ? (left, right)
+            : (LocalTime(left) ?? left, LocalTime(right) ?? right);
     }
 
     // DateTime.SpecifyKind keeps the ticks: the value is the timestamp it is, of the

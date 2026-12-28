@@ -271,4 +271,106 @@ public sealed class DateTimeKindSemanticsTests(Database database)
     {
         return $"{Canonical.Describe(row)} {moment(row).Kind}";
     }
+
+    // A DateTime of no kind is a local time to .NET, and one of the session's zone to
+    // PostgreSQL: converted to a DateTimeOffset it is an instant, whose UTC time was
+    // read as the timestamp itself, five hours off in America/New_York.
+    [Fact]
+    public void ReadsTheUtcTimeOfALocalTimeAsAnInstant()
+    {
+        database.AssertSameRows(
+            Orders.Select(o => new
+            {
+                o.Id,
+                ((DateTimeOffset)o.CreatedAt).UtcDateTime,
+                UtcHour = ((DateTimeOffset)o.CreatedAt).UtcDateTime.Hour,
+                Summer = ((DateTimeOffset)o.CreatedAt.AddMonths(6)).UtcDateTime,
+                ((DateTimeOffset)o.CreatedAt).Hour,
+                ((DateTimeOffset)o.CreatedAt).Date,
+                ((DateTimeOffset)o.CreatedAt).TimeOfDay,
+            })
+        );
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => (DateTimeOffset)o.CreatedAt)
+                .Select(g => new
+                {
+                    g.Key,
+                    g.Key.UtcDateTime,
+                    g.Key.Hour,
+                    Count = g.Count(),
+                })
+        );
+        database.AssertSameRows(
+            Readings
+                .Where(r => r.CheckedAt == null || r.CheckedAt.Value.Year == 2024)
+                .Select(r => new
+                {
+                    r.Id,
+                    At = r.CheckedAt == null
+                        ? (DateTime?)null
+                        : ((DateTimeOffset?)r.CheckedAt).Value.UtcDateTime,
+                })
+        );
+    }
+
+    // The column of the result is a timestamptz, which a client reads as an instant.
+    [Fact]
+    public void ReadsALocalTimeConvertedToAnInstantAsOne()
+    {
+        IQueryable<DateTimeOffset> query = Orders.Select(o =>
+            (DateTimeOffset)o.CreatedAt
+        );
+
+        database.AssertSameRows(query);
+        Assert.All(
+            database.Query(new PostgreSqlQuery(query.Expression).TextValue).Rows,
+            row => Assert.Equal(DateTimeKind.Utc, Assert.IsType<DateTime>(row[0]).Kind)
+        );
+    }
+
+    // Two local times are apart, or equal, as their instants are: across the change to
+    // daylight saving time, 02:30 is skipped and is the instant of 03:30.
+    [Fact]
+    public void ComputesWithTheInstantsOfTwoLocalTimes()
+    {
+        database.AssertSameRows(
+            Orders.Select(o => new
+            {
+                o.Id,
+                Elapsed = (DateTimeOffset)new DateTime(2024, 3, 10, 12, o.Quantity, 0)
+                    - (DateTimeOffset)new DateTime(2024, 3, 9, 12, o.Quantity, 0),
+                Skipped = (DateTimeOffset)new DateTime(2024, 3, 10, 2, o.Quantity, 0)
+                    == (DateTimeOffset)new DateTime(2024, 3, 10, 3, o.Quantity, 0),
+                Before = (DateTimeOffset)new DateTime(2024, 3, 10, 3, o.Quantity, 0)
+                    <= (DateTimeOffset)new DateTime(2024, 3, 10, 2, o.Quantity, 0),
+                Later = o.PaidAt > o.CreatedAt,
+                Same = o.PaidAt == o.CreatedAt,
+                Read = o.PaidAt ?? o.CreatedAt,
+            })
+        );
+    }
+
+    // PostgreSQL finds a key of GROUP BY as a whole only, not the timestamp in it.
+    [Fact]
+    public void ComparesAGroupKeyThatIsAnInstantOfALocalTime()
+    {
+        DateTimeOffset[] moments =
+        [
+            new(2024, 1, 15, 15, 30, 0, TimeSpan.Zero),
+            DateTimeOffset.UnixEpoch,
+        ];
+        database.AssertSameRows(
+            Orders
+                .GroupBy(o => (DateTimeOffset)o.CreatedAt)
+                .Where(g => g.Key > DateTimeOffset.UnixEpoch)
+                .Select(g => new
+                {
+                    g.Key,
+                    Same = g.Key == moments[0],
+                    Listed = moments.Contains(g.Key),
+                    Paid = g.Count(o => o.PaidAt == g.Key),
+                })
+        );
+    }
 }

@@ -1,6 +1,5 @@
 using System.Linq.Expressions;
 using System.Text.RegularExpressions;
-using Linq.Expressions.Translation.PostgreSql.Mapping;
 using Linq.Expressions.Translation.PostgreSql.Syntax;
 
 namespace Linq.Expressions.Translation.PostgreSql.Translation;
@@ -53,21 +52,12 @@ internal sealed partial class Translator
                 new SqlBinary(
                     "AT TIME ZONE",
                     SqlBinaryKind.Arithmetic,
-                    instant ? Absolute(moment) : moment,
+                    moment,
                     zone,
                     call.Type,
                     moment.Nullable || zone.Nullable
                 )
             );
-    }
-
-    // A DateTime of no kind converted to a DateTimeOffset is left a timestamp, which
-    // a comparison converts by itself; AT TIME ZONE would take it for a local time.
-    private static SqlExpression Absolute(SqlExpression instant)
-    {
-        return ScalarTypes.Underlying(instant.Type) == typeof(DateTime)
-            ? new SqlCast(instant, "timestamptz", typeof(DateTimeOffset))
-            : instant;
     }
 
     // A constant that is no name is read through a subquery, so that the planner does
