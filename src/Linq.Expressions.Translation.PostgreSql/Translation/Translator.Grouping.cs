@@ -148,7 +148,8 @@ internal sealed partial class Translator
                     group.Distinct ? Scalar(element) : null,
                     selected
                         ? Conjoined(Scalar(Bind(Lambda(call, 1), element)), group.Filter)
-                        : group.Filter
+                        : group.Filter,
+                    every: _exact ? Every(group.Key, element) : null
                 )
             ),
             nameof(Enumerable.Any) or nameof(Enumerable.All) => new ScalarShape(

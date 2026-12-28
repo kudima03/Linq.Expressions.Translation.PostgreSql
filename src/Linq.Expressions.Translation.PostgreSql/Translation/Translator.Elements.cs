@@ -92,7 +92,7 @@ internal sealed partial class Translator
         {
             throw Unsupported.Method(call.Method);
         }
-        SqlExpression position = Sql(call.Arguments[1]);
+        SqlExpression position = Groupwise(() => Sql(call.Arguments[1]));
         return Substituted(
             new SqlElement(
                 array,

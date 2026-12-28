@@ -49,6 +49,13 @@ public static partial class Reference
                     .Invoke(null, [call, visit])!;
         }
         return owner == typeof(PostgreSqlRegex) ? Matched(call, visit)
+            : owner == typeof(PostgreSqlNumeric)
+                ? Expression.Call(
+                    typeof(NumericReference),
+                    call.Method.Name,
+                    null,
+                    [.. call.Arguments.Select(visit)]
+                )
             : owner == typeof(PostgreSqlRecursion)
                 ? (Expression)
                     typeof(Reference)

@@ -174,7 +174,7 @@ internal sealed partial class Translator
         return owner is ScalarShape scalar
                 ? new ScalarShape(ScalarMember(scalar.Value, member.Member))
             : owner is EntityShape entity ? entity.Member(member.Member)
-            : owner is GroupingShape grouping ? grouping.Key
+            : owner is GroupingShape grouping ? Read(grouping.Key)
             : owner is WindowShape window ? Framed(window, member)
             : ((ObjectShape)owner).Member(member.Member);
     }
@@ -406,7 +406,7 @@ internal sealed partial class Translator
                 ? Remainder(left, right, binary.Type)
             : binary.NodeType == ExpressionType.Divide && IsDecimal(binary.Type)
                 ? Quotient(left, right, binary.Type)
-            : IsInexact(operation) ? Fitted(operation)
+            : !_exact && IsInexact(operation) ? Fitted(operation)
             : Comparisons.ContainsKey(binary.NodeType) ? Ordered(operation)
             : operation;
     }
