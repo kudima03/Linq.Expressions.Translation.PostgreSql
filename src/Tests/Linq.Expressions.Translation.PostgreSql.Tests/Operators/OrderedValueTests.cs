@@ -236,7 +236,6 @@ public sealed record OrderedValueTests
                 "arrays"
             },
             { g => g.Select(o => o.Tags).GroupBy(v => v).Count(), "arrays" },
-            { g => g.Select(o => 1).GroupBy(v => v).Count(), "reads no column" },
             { g => g.Select(o => o.Id).GroupBy(v => v), "cannot be projected" },
         };
 

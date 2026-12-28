@@ -14,14 +14,19 @@ internal sealed partial class Translator
             call.Arguments.Count > 2 && ParameterCount(call.Arguments[2]) == 1;
         Shape element = selected ? Bind(Lambda(call, 2), query.Shape) : query.Shape;
         query.GroupBy = Partitioned(key);
-        _keys.UnionWith(query.GroupBy.Where(value => value is not SqlColumn));
+        GroupedRows rows = Rows(query);
+        // A key that reads only a row of a query around this one is the same for all of
+        // its rows, and read anywhere in it.
+        _keys.UnionWith(
+            query.GroupBy.Where(value => value is not SqlColumn && !rows.IsForeign(value))
+        );
         List<Ordering> sequence =
             !query.IsOrdered ? []
             : query.Orderings.Count > 0 ? query.Orderings
             : query.Ties;
-        query.Orderings = Grouped(query.Orderings, query.GroupBy);
-        query.Ties = Grouped(query.Ties, query.GroupBy);
-        query.Shape = new GroupingShape(key, element, null, false, null, sequence);
+        query.Orderings = Grouped(query.Orderings, query.GroupBy, rows);
+        query.Ties = Grouped(query.Ties, query.GroupBy, rows);
+        query.Shape = new GroupingShape(key, element, null, false, null, sequence, rows);
         if (call.Arguments.Count > (selected ? 3 : 2))
         {
             query.Shape = Bind(
@@ -31,6 +36,20 @@ internal sealed partial class Translator
             );
         }
         return query;
+    }
+
+    private static GroupedRows Rows(SelectQuery query)
+    {
+        HashSet<string> aliases = [.. query.Aliases];
+        return new GroupedRows(
+            aliases,
+            query
+                .Shape.Columns()
+                .Select(column => column.Value)
+                .Concat(query.GroupBy ?? [])
+                .SelectMany(Columns)
+                .FirstOrDefault(column => aliases.Contains(column.Alias))
+        );
     }
 
     // A constant key puts every row into one group. A bare literal in GROUP BY is a
@@ -55,7 +74,8 @@ internal sealed partial class Translator
     // read from the first element in the order of the keys up to it.
     private static List<Ordering> Grouped(
         List<Ordering> order,
-        IReadOnlyList<SqlExpression> keys
+        IReadOnlyList<SqlExpression> keys,
+        GroupedRows rows
     )
     {
         HashSet<string> grouped = [.. keys.Select(SqlWriter.Text)];
@@ -64,6 +84,7 @@ internal sealed partial class Translator
             .. order.Select(
                 (ordering, index) =>
                     grouped.Contains(SqlWriter.Text(ordering.Key))
+                    || rows.IsForeign(ordering.Key)
                         ? ordering
                         : new Ordering(
                             First(order, index),
@@ -101,7 +122,52 @@ internal sealed partial class Translator
         return ((LambdaExpression)lambda).Parameters.Count;
     }
 
+    // An operator over the elements of a group, whose aggregate is computed for the
+    // group: it reads no other, and a column of the group's own rows, also where the
+    // value it aggregates is one of a query around it.
     private Shape Grouped(GroupingShape group, MethodCallExpression call)
+    {
+        Shape result = Operated(group, call);
+        List<SqlExpression> aggregates =
+        [
+            .. result is GroupingShape or ElementsShape
+                ? []
+                : result.Columns().SelectMany(column => Aggregates(column.Value)),
+        ];
+        return aggregates.Exists(aggregate =>
+                aggregate.Operands.Any(operand => operand.Any(part => part.IsAggregate))
+            )
+                ? throw new NotSupportedException(
+                    $"'{call.Method.Name}' of a group reads an aggregate of the group for each of its elements, which PostgreSQL does not nest in another: compute it in a query of its own."
+                )
+            : group.Rows is GroupedRows rows && aggregates.Exists(rows.IsForeign)
+                ? Operated(Held(group), call)
+            : result;
+    }
+
+    private static IEnumerable<SqlExpression> Aggregates(SqlExpression value)
+    {
+        return value.IsAggregate ? [value] : value.Operands.SelectMany(Aggregates);
+    }
+
+    private static GroupingShape Held(GroupingShape group)
+    {
+        return group.Rows?.Every is SqlExpression every
+            ? new GroupingShape(
+                group.Key,
+                group.Element,
+                group.Filter is null ? every : Conjoined(group.Filter, every),
+                group.Distinct,
+                group.Order,
+                group.Source,
+                group.Rows
+            )
+            : throw new NotSupportedException(
+                "An aggregate of a group that reads only columns of a query around it is not supported where the rows it groups have no column of their own."
+            );
+    }
+
+    private Shape Operated(GroupingShape group, MethodCallExpression call)
     {
         string name = call.Method.Name;
         bool selected = call.Arguments.Count > 1;
@@ -118,7 +184,8 @@ internal sealed partial class Translator
                 Conjoined(Scalar(Bind(Lambda(call, 1), element)), group.Filter),
                 group.Distinct,
                 group.Order,
-                group.Source
+                group.Source,
+                group.Rows
             ),
             // A projection of the distinct elements is not the distinct projection,
             // which is what the aggregate of a DISTINCT group would compute.
@@ -132,7 +199,8 @@ internal sealed partial class Translator
                 group.Filter,
                 group.Distinct,
                 group.Order,
-                group.Source
+                group.Source,
+                group.Rows
             ),
             nameof(Enumerable.Distinct) => new GroupingShape(
                 group.Key,
@@ -140,7 +208,8 @@ internal sealed partial class Translator
                 group.Filter,
                 true,
                 group.Order,
-                group.Source
+                group.Source,
+                group.Rows
             ),
             nameof(Enumerable.Count) or nameof(Enumerable.LongCount) => new ScalarShape(
                 Counting(

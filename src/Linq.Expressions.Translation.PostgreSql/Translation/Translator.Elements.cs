@@ -208,8 +208,9 @@ internal sealed partial class Translator
             : array;
     }
 
-    // The values of a group as rows. An aggregate that reads no column of its rows
-    // would be one of the rows of UNNEST, where PostgreSQL allows none.
+    // The values of a group as rows. An aggregate that reads no column of the group
+    // would be one of the rows of UNNEST, where PostgreSQL allows none, or of a query
+    // around that of the group.
     private static ElementsShape Elements(
         GroupingShape group,
         Shape element,
@@ -218,9 +219,13 @@ internal sealed partial class Translator
     {
         SqlExpression value = Whole(Selected(element, call));
         SqlOrderedAggregate array = Collected(value, group.Sequence, group.Filter);
-        return group.Distinct || !array.Any(part => part is SqlColumn)
+        if (group.Rows?.Own(array) == false)
+        {
+            array = Collected(value, group.Sequence, Held(group).Filter);
+        }
+        return group.Distinct
             ? throw new NotSupportedException(
-                $"'{call.Method.Name}' of the distinct values of a group, or of a value that reads no column, is not supported."
+                $"'{call.Method.Name}' of the distinct values of a group is not supported."
             )
             : new ElementsShape(
                 array,

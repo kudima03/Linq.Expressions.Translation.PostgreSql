@@ -8,6 +8,13 @@ internal sealed class SelectQuery(SqlSource? from, Shape shape) : SqlQuery(shape
 
     public List<SqlJoin> Joins { get; } = [];
 
+    public IEnumerable<string> Aliases =>
+        Joins
+            .Select(join => join.Source)
+            .Prepend(From)
+            .OfType<SqlSource>()
+            .Select(source => source.Alias);
+
     // Ordering keys a derived table has to expose for the outer query to keep its order.
     public List<ProjectionColumn> Hidden { get; } = [];
 
@@ -67,6 +74,10 @@ internal sealed class SelectQuery(SqlSource? from, Shape shape) : SqlQuery(shape
     // so it keeps the rows they keep.
     public void Render(SqlWriter writer, bool side)
     {
+        foreach (string alias in Aliases)
+        {
+            writer.Declare(alias);
+        }
         SqlWriter rows = writer.Part();
         Filtered(rows);
         _ = writer.Append(Distinct ? "SELECT DISTINCT " : "SELECT ");

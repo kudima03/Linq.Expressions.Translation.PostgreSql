@@ -7,6 +7,7 @@ internal sealed class SqlPosition(ValuesSource source) : SqlExpression(typeof(in
     public override void Render(SqlWriter writer, SqlMode mode)
     {
         source.Positioned |= writer.Emits;
+        writer.Read(source.Alias);
         _ = writer.Append(source.Alias + ".").Identifier(ValuesSource.Position);
     }
 }

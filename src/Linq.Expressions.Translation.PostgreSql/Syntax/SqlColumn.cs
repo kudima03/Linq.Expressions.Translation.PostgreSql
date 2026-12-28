@@ -29,6 +29,7 @@ internal sealed class SqlColumn(
 
     public override void Render(SqlWriter writer, SqlMode mode)
     {
+        writer.Read(Alias);
         _ = writer.Append(Alias + ".").Identifier(Name);
     }
 }

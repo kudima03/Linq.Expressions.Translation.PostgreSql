@@ -6,6 +6,11 @@ internal sealed class SqlWriter(bool emits = false)
 {
     private readonly StringBuilder _text = new();
 
+    // The aliases of what is written, shared with the parts of it.
+    private HashSet<string> _read = [];
+
+    private HashSet<string> _declared = [];
+
     // Whether what is written is the statement, or a part of it, and not the text
     // of an expression that is only compared with another.
     public bool Emits { get; } = emits;
@@ -13,12 +18,32 @@ internal sealed class SqlWriter(bool emits = false)
     // A writer for a part of what this one writes, to be appended to it.
     public SqlWriter Part()
     {
-        return new SqlWriter(Emits);
+        return new SqlWriter(Emits) { _read = _read, _declared = _declared };
     }
 
     public SqlWriter Append(SqlWriter part)
     {
         return Append(part.ToString());
+    }
+
+    // The aliases an expression reads columns of, without those of the sources of the
+    // subqueries in it: each alias is given once in a statement.
+    public static IReadOnlySet<string> Aliases(SqlExpression expression)
+    {
+        SqlWriter writer = new();
+        expression.Render(writer, SqlMode.Value);
+        writer._read.ExceptWith(writer._declared);
+        return writer._read;
+    }
+
+    public void Read(string alias)
+    {
+        _ = _read.Add(alias);
+    }
+
+    public void Declare(string alias)
+    {
+        _ = _declared.Add(alias);
     }
 
     public static string Text(SqlExpression expression)

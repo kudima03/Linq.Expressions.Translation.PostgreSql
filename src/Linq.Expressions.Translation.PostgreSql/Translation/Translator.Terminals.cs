@@ -362,22 +362,8 @@ internal sealed partial class Translator
         bool ordered
     )
     {
-        HashSet<string> own =
-        [
-            .. query
-                .Joins.Select(join => join.Source)
-                .Prepend(query.From)
-                .OfType<SqlSource>()
-                .Select(source => source.Alias),
-        ];
-        bool foreign = false;
-        bool native = value.Any(part =>
-        {
-            string? alias = (part as SqlColumn)?.Alias;
-            foreign |= alias is not null && !own.Contains(alias);
-            return alias is not null && own.Contains(alias);
-        });
-        if (native || !foreign)
+        IReadOnlySet<string> read = SqlWriter.Aliases(value);
+        if (read.Count == 0 || read.Overlaps(query.Aliases))
         {
             return (query, value);
         }
