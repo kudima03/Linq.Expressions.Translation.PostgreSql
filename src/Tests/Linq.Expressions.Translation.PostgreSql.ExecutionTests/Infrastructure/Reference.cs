@@ -15,6 +15,13 @@ public static partial class Reference
     )
     {
         Type? owner = call.Method.DeclaringType;
+        if (owner == typeof(PostgreSqlText))
+        {
+            return Expression.Call(
+                typeof(MemoryText).GetMethod(call.Method.Name)!,
+                call.Arguments.Select(visit)
+            );
+        }
         if (
             owner == typeof(PostgreSqlWindows)
             && call.Method.Name == nameof(PostgreSqlWindows.Over)

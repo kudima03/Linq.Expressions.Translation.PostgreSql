@@ -120,4 +120,18 @@ public sealed record PaddingTests
             new PostgreSqlQuery(query).TextValue
         );
     }
+
+    // The part of an index past the last one throws in .NET and is empty in
+    // PostgreSQL: SPLIT_PART is a marker of its own, PostgreSqlText.SplitPart.
+    [Fact]
+    public void RejectsElementOfSplit()
+    {
+        char[] separators = ['-'];
+
+        Expression query = Orders.Select(o => o.Number.Split(separators)[1]).Expression;
+
+        _ = Assert.Throws<NotSupportedException>(() =>
+            new PostgreSqlQuery(query).TextValue
+        );
+    }
 }
